@@ -1,0 +1,165 @@
+{
+  "schemaVersion": "1.0",
+  "region": "us-east-1",
+  "requestedTypes": [
+    "AWS::DynamoDB::Table",
+    "AWS::EC2::Instance",
+    "AWS::EC2::SecurityGroup",
+    "AWS::EC2::Subnet",
+    "AWS::EC2::VPC",
+    "AWS::EKS::Cluster",
+    "AWS::IAM::Role",
+    "AWS::Lambda::Function",
+    "AWS::RDS::DBInstance",
+    "AWS::S3::Bucket",
+    "AWS::SQS::Queue"
+  ],
+  "tagFilterCount": 1,
+  "resources": [
+    {
+      "resourceType": "AWS::EC2::VPC",
+      "resourceId": "vpc-0a1b2c3d4e5f00001",
+      "resourceName": null,
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {
+        "cidrBlock": "10.20.0.0/16",
+        "tags": [
+          {"key": "team", "value": "platform"},
+          {"key": "cost-center", "value": "canary-raw-tag-value-001"}
+        ]
+      }
+    },
+    {
+      "resourceType": "AWS::EC2::Subnet",
+      "resourceId": "subnet-0a1b2c3d4e5f00001",
+      "resourceName": null,
+      "awsRegion": "us-east-1",
+      "availabilityZone": "us-east-1a",
+      "configuration": {
+        "vpcId": "vpc-0a1b2c3d4e5f00001",
+        "cidrBlock": "10.20.1.0/24",
+        "availabilityZone": "us-east-1a",
+        "tags": [
+          {"key": "team", "value": "platform"}
+        ]
+      }
+    },
+    {
+      "resourceType": "AWS::EC2::SecurityGroup",
+      "resourceId": "sg-0a1b2c3d4e5f00001",
+      "resourceName": "app-web-sg",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {
+        "groupName": "app-web-sg",
+        "vpcId": "vpc-0a1b2c3d4e5f00001",
+        "tags": [
+          {"key": "team", "value": "platform"}
+        ]
+      }
+    },
+    {
+      "resourceType": "AWS::EC2::SecurityGroup",
+      "resourceId": "sg-0a1b2c3d4e5f00002",
+      "resourceName": "db-internal.sg",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {
+        "groupName": "db-internal.sg",
+        "vpcId": "vpc-0a1b2c3d4e5f00001"
+      }
+    },
+    {
+      "resourceType": "AWS::EC2::Instance",
+      "resourceId": "i-0a1b2c3d4e5f00001",
+      "resourceName": null,
+      "awsRegion": "us-east-1",
+      "availabilityZone": "us-east-1a",
+      "configuration": {
+        "imageId": "ami-0a1b2c3d4e5f00001",
+        "instanceType": "t3.medium",
+        "subnetId": "subnet-0a1b2c3d4e5f00001",
+        "tags": [
+          {"key": "team", "value": "platform"},
+          {"key": "owner-email", "value": "canary-sensitive-tag@example.invalid"}
+        ]
+      }
+    },
+    {
+      "resourceType": "AWS::S3::Bucket",
+      "resourceId": "example-platform-logs",
+      "resourceName": "example-platform-logs",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {},
+      "supplementaryConfiguration": {
+        "Tags": "[{\"key\":\"team\",\"value\":\"platform\"}]"
+      }
+    },
+    {
+      "resourceType": "AWS::IAM::Role",
+      "resourceId": "AROAEXAMPLE0000000001",
+      "resourceName": "example-eks-node-role",
+      "awsRegion": "global",
+      "availabilityZone": null,
+      "configuration": {
+        "roleName": "example-eks-node-role",
+        "tags": [
+          {"key": "team", "value": "platform"}
+        ]
+      }
+    },
+    {
+      "resourceType": "AWS::DynamoDB::Table",
+      "resourceId": "example-orders-ledger",
+      "resourceName": "example-orders-ledger",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {
+        "tableName": "example-orders-ledger"
+      }
+    },
+    {
+      "resourceType": "AWS::EKS::Cluster",
+      "resourceId": "example-prod-core",
+      "resourceName": "example-prod-core",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {
+        "name": "example-prod-core",
+        "tags": {
+          "team": "platform"
+        }
+      }
+    },
+    {
+      "resourceType": "AWS::RDS::DBInstance",
+      "resourceId": "db-EXAMPLE0001",
+      "resourceName": "example-analytics-db",
+      "awsRegion": "us-east-1",
+      "availabilityZone": "us-east-1a",
+      "configuration": {}
+    },
+    {
+      "resourceType": "AWS::Lambda::Function",
+      "resourceId": "example-billing-sync",
+      "resourceName": "example-billing-sync",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {
+        "tags": {
+          "team": "platform"
+        }
+      }
+    },
+    {
+      "resourceType": "AWS::SQS::Queue",
+      "resourceId": "example-dead-letter-queue",
+      "resourceName": "example-dead-letter-queue",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {}
+    }
+  ]
+}
