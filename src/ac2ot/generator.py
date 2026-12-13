@@ -13,7 +13,7 @@ from ac2ot.allowlist import ALLOWLIST, ResourceSpec, lookup_spec
 from ac2ot.discovery import DiscoveredResource, DiscoveryDocument
 from ac2ot.report import render_report
 
-_NON_IDENT_RE = re.compile(r"[^a-z0-9_]+")
+_NON_IDENT_RE = re.compile(r"[^a-z0-9]+")
 _MAX_LABEL_LEN = 64
 
 
