@@ -1,10 +1,13 @@
 .venv/
 __pycache__/
 *.pyc
+*.pyo
+*.egg-info/
 .pytest_cache/
 .ruff_cache/
 dist/
 build/
+out/
 TASK_BRIEF.md
 BUILD_STATUS.json
 REVIEW_FEEDBACK.md
