@@ -6,10 +6,12 @@ Uses exclusively ``config:ListDiscoveredResources`` and
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import boto3
+from botocore.exceptions import ClientError
 
 from ac2ot.allowlist import SUPPORTED_CONFIG_TYPES
 from ac2ot.discovery import (
@@ -22,6 +24,10 @@ from ac2ot.discovery import (
 LIST_PAGE_LIMIT = 100
 BATCH_GET_LIMIT = 100
 DEFAULT_MAX_UNPROCESSED_RETRIES = 3
+DEFAULT_MAX_THROTTLE_RETRIES = 3
+DEFAULT_BACKOFF_SECONDS = 0.5
+MAX_BACKOFF_SECONDS = 8.0
+THROTTLE_ERROR_CODES = frozenset({"ThrottlingException", "Throttling", "TooManyRequestsException"})
 
 
 class DiscoveryError(RuntimeError):
@@ -38,6 +44,9 @@ class ConfigDiscoveryClient:
         region: str | None = None,
         client: Any | None = None,
         max_unprocessed_retries: int = DEFAULT_MAX_UNPROCESSED_RETRIES,
+        max_throttle_retries: int = DEFAULT_MAX_THROTTLE_RETRIES,
+        backoff_seconds: float = DEFAULT_BACKOFF_SECONDS,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         if client is not None:
             self._client = client
@@ -48,11 +57,27 @@ class ConfigDiscoveryClient:
             self._client = session.client("config")
             self._region = region or session.region_name
         self._max_unprocessed_retries = max(0, max_unprocessed_retries)
+        self._max_throttle_retries = max_throttle_retries
+        self._backoff_seconds = backoff_seconds
+        self._sleep = sleep
 
     @property
     def region(self) -> str | None:
         """AWS region configured on the underlying Config client."""
         return self._region
+
+    def _call(self, operation_name: str, **params: Any) -> dict[str, Any]:
+        """Call one Config operation, backing off and retrying throttled requests."""
+        attempt = 0
+        while True:
+            try:
+                return getattr(self._client, operation_name)(**params)
+            except ClientError as exc:
+                throttled = exc.response["Error"]["Code"] in THROTTLE_ERROR_CODES
+                if not throttled or attempt >= self._max_throttle_retries:
+                    raise
+                self._sleep(min(MAX_BACKOFF_SECONDS, self._backoff_seconds * 2**attempt))
+                attempt += 1
 
     def list_discovered_resources(self, resource_type: str) -> list[dict[str, str]]:
         """Paginate ``config:ListDiscoveredResources`` for a single resource type."""
@@ -68,7 +93,7 @@ class ConfigDiscoveryClient:
             if next_token is not None:
                 params["nextToken"] = next_token
 
-            response = self._client.list_discovered_resources(**params)
+            response = self._call("list_discovered_resources", **params)
             for ident in response.get("resourceIdentifiers", []):
                 rtype = ident.get("resourceType") or resource_type
                 rid = ident.get("resourceId")
@@ -104,7 +129,7 @@ class ConfigDiscoveryClient:
             pending = key_list[start : start + BATCH_GET_LIMIT]
             attempts = 0
             while pending:
-                response = self._client.batch_get_resource_config(resourceKeys=pending)
+                response = self._call("batch_get_resource_config", resourceKeys=pending)
                 items.extend(response.get("baseConfigurationItems", []))
                 unprocessed = response.get("unprocessedResourceKeys", [])
                 if not unprocessed:
