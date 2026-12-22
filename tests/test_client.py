@@ -112,6 +112,94 @@ def test_two_page_pagination_and_batch_get_via_stubber() -> None:
     assert discovery.resources[0].configuration == {"cidrBlock": "10.0.0.0/16"}
 
 
+def test_discover_keeps_only_flat_identity_keys_for_nat_gateway_and_ecr_repository() -> None:
+    raw_client, stubber = _make_stubbed_config_client()
+    keys = [
+        {"resourceType": "AWS::EC2::NatGateway", "resourceId": "nat-0001"},
+        {"resourceType": "AWS::ECR::Repository", "resourceId": "orders-api"},
+    ]
+
+    stubber.add_response(
+        "list_discovered_resources",
+        {"resourceIdentifiers": [keys[0]]},
+        {"resourceType": "AWS::EC2::NatGateway", "limit": 100},
+    )
+    stubber.add_response(
+        "list_discovered_resources",
+        {
+            "resourceIdentifiers": [
+                {"resourceType": "AWS::ECR::Repository", "resourceId": "orders-api"}
+            ]
+        },
+        {"resourceType": "AWS::ECR::Repository", "limit": 100},
+    )
+    stubber.add_response(
+        "batch_get_resource_config",
+        {
+            "baseConfigurationItems": [
+                {
+                    "resourceType": "AWS::EC2::NatGateway",
+                    "resourceId": "nat-0001",
+                    "awsRegion": "us-east-1",
+                    "availabilityZone": "us-east-1a",
+                    "configuration": json.dumps(
+                        {
+                            "natGatewayId": "nat-0001",
+                            "vpcId": "vpc-0001",
+                            "subnetId": "subnet-0001",
+                            "connectivityType": "public",
+                            "natGatewayAddresses": [
+                                {
+                                    "allocationId": "eipalloc-0001",
+                                    "networkInterfaceId": "eni-0001",
+                                    "privateIp": "10.0.1.7",
+                                    "publicIp": "203.0.113.10",
+                                }
+                            ],
+                            "createTime": 1735689600000,
+                            "tags": [{"key": "team", "value": "platform"}],
+                        }
+                    ),
+                },
+                {
+                    "resourceType": "AWS::ECR::Repository",
+                    "resourceId": "orders-api",
+                    "resourceName": "orders-api",
+                    "awsRegion": "us-east-1",
+                    "configuration": json.dumps(
+                        {
+                            "RepositoryName": "orders-api",
+                            "Arn": "arn:aws:ecr:us-east-1:111111111111:repository/orders-api",
+                            "ImageTagMutability": "IMMUTABLE",
+                            "ImageScanningConfiguration": {"ScanOnPush": True},
+                            "tags": [{"key": "team", "value": "platform"}],
+                        }
+                    ),
+                },
+            ]
+        },
+        {"resourceKeys": keys},
+    )
+
+    with stubber:
+        doc = ConfigDiscoveryClient(client=raw_client).discover(
+            resource_types=["AWS::ECR::Repository", "AWS::EC2::NatGateway"],
+        )
+        stubber.assert_no_pending_responses()
+
+    nat_gateway, repository = doc.resources
+    assert nat_gateway.configuration == {
+        "connectivityType": "public",
+        "subnetId": "subnet-0001",
+        "vpcId": "vpc-0001",
+    }
+    assert repository.configuration == {
+        "ImageTagMutability": "IMMUTABLE",
+        "RepositoryName": "orders-api",
+    }
+    assert all(r.has_tags and r.tag_count == 1 for r in doc.resources)
+
+
 def test_repeated_next_token_raises_discovery_error() -> None:
     raw_client, stubber = _make_stubbed_config_client()
 

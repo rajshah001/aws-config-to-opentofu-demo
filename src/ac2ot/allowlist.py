@@ -69,6 +69,27 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         ),
     ),
     ResourceSpec(
+        config_type="AWS::EC2::NatGateway",
+        tf_resource="aws_nat_gateway",
+        id_attribute="id",
+        import_id_sources=("resourceId",),
+        identity_fields=(
+            ("subnet_id", ("configuration.subnetId",)),
+            ("connectivity_type", ("configuration.connectivityType",)),
+        ),
+    ),
+    # AWS Config records AWS::ECR::Repository configuration with PascalCase keys.
+    ResourceSpec(
+        config_type="AWS::ECR::Repository",
+        tf_resource="aws_ecr_repository",
+        id_attribute="name",
+        import_id_sources=("configuration.RepositoryName", "resourceName"),
+        identity_fields=(
+            ("name", ("configuration.RepositoryName", "resourceName")),
+            ("image_tag_mutability", ("configuration.ImageTagMutability",)),
+        ),
+    ),
+    ResourceSpec(
         config_type="AWS::S3::Bucket",
         tf_resource="aws_s3_bucket",
         id_attribute="bucket",
