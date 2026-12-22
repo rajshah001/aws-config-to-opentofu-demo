@@ -6,7 +6,7 @@
 
 - **Minimal read-only AWS permissions:** `ac2ot discover` calls only two AWS Config APIs — `config:ListDiscoveredResources` and `config:BatchGetResourceConfig` — with pagination and 100-key batching behind a single thin client (`ConfigDiscoveryClient`).
 - **Offline generation & reporting:** `ac2ot generate` and `ac2ot report` run 100% offline with no AWS credentials and do not even import `boto3`.
-- **Single strict allowlist:** Only 9 allowlisted AWS Config resource types are rendered to HCL. Every other discovered type is counted and listed in `report.md` and never rendered to `.tf`.
+- **Single strict allowlist:** Only 10 allowlisted AWS Config resource types are rendered to HCL. Every other discovered type is counted and listed in `report.md` and never rendered to `.tf`.
 - **Canonical, deterministic HCL:** Output is formatted to `tofu fmt` canonical alignment natively, sanitizes HCL resource labels safely with collision-resistant deterministic suffixes, and produces byte-identical files across reruns.
 - **No raw tag leakage:** Tags are used strictly in memory for discovery filtering and missing-tag counts; raw tag keys and values are never written to `discovery.json`, `.tf` files, `report.md`, or CLI logs.
 - **No state mutations:** `ac2ot` never runs `tofu apply` and never touches OpenTofu state.
@@ -20,6 +20,7 @@
 | `AWS::EC2::VPC` | `aws_vpc` | `id` | `resourceId` | `aws_vpc.tf` |
 | `AWS::EC2::Subnet` | `aws_subnet` | `id` | `resourceId` | `aws_subnet.tf` |
 | `AWS::EC2::RouteTable` | `aws_route_table` | `id` | `resourceId` | `aws_route_table.tf` |
+| `AWS::EC2::Volume` | `aws_ebs_volume` | `id` | `resourceId` | `aws_ebs_volume.tf` |
 | `AWS::S3::Bucket` | `aws_s3_bucket` | `bucket` | `resourceName` (fallback `resourceId`) | `aws_s3_bucket.tf` |
 | `AWS::IAM::Role` | `aws_iam_role` | `name` | `resourceName` (fallback `configuration.roleName`, `resourceId`) | `aws_iam_role.tf` |
 | `AWS::DynamoDB::Table` | `aws_dynamodb_table` | `name` | `resourceName` (fallback `configuration.tableName`, `resourceId`) | `aws_dynamodb_table.tf` |
@@ -73,7 +74,7 @@ Optional flags:
 - `--profile`: AWS CLI profile name.
 - `--region`: AWS region name.
 - `--tags`: Filter resources by `key=value` tag (repeatable or comma-separated; AND semantics).
-- `--types`: Specific AWS Config resource types to query (repeatable or comma-separated; defaults to all 9 allowlisted types).
+- `--types`: Specific AWS Config resource types to query (repeatable or comma-separated; defaults to all 10 allowlisted types).
 - `--out`: Output JSON path (default: `discovery.json`).
 
 #### Minimal Read-Only IAM Policy
