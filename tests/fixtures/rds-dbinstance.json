@@ -1,0 +1,46 @@
+[
+  {
+    "arn": "arn:aws:rds:us-east-1:123456789012:db:database-1",
+    "resourceType": "AWS::RDS::DBInstance",
+    "resourceId": "db-EXAMPLE0002",
+    "awsRegion": "us-east-1",
+    "availabilityZone": "us-east-1a",
+    "configuration": {
+      "dBInstanceIdentifier": "database-1",
+      "dBInstanceClass": "db.t3.micro",
+      "engine": "postgres",
+      "dBInstanceStatus": "available",
+      "masterUsername": "app_admin",
+      "dBName": "appdb",
+      "endpoint": {
+        "address": "database-1.example.us-east-1.rds.amazonaws.com",
+        "port": 5432
+      },
+      "allocatedStorage": 20,
+      "storageType": "gp3",
+      "storageEncrypted": true,
+      "kmsKeyId": "arn:aws:kms:us-east-1:123456789012:key/11111111-2222-3333-4444-555555555555",
+      "multiAZ": false,
+      "dbInstancePort": 5432,
+      "backupRetentionPeriod": 7,
+      "autoMinorVersionUpgrade": true,
+      "publiclyAccessible": false,
+      "dBSubnetGroup": {
+        "dBSubnetGroupName": "default-vpc-0a1b2c3d4e5f00001",
+        "subnetGroupStatus": "Complete"
+      },
+      "dBParameterGroups": [
+        {
+          "dBParameterGroupName": "default.postgres16",
+          "parameterApplyStatus": "in-sync"
+        }
+      ],
+      "optionGroupMemberships": [
+        {
+          "optionGroupName": "default:postgres-16",
+          "status": "in-sync"
+        }
+      ]
+    }
+  }
+]

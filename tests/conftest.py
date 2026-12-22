@@ -33,3 +33,9 @@ def _no_aws_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
 def fixture_discovery_path() -> Path:
     """Return path to the bundled offline discovery.json fixture."""
     return Path(__file__).parent / "fixtures" / "discovery.json"
+
+
+@pytest.fixture()
+def fixture_rds_dbinstance_path() -> Path:
+    """Return path to the bundled offline AWS::RDS::DBInstance configuration item fixture."""
+    return Path(__file__).parent / "fixtures" / "rds-dbinstance.json"
