@@ -83,6 +83,16 @@ def test_hcl_quote_escapes_special_sequences() -> None:
             '  cidr_block = "10.0.0.0/16"',
         ),
         (
+            "AWS::EC2::DHCPOptions",
+            DiscoveredResource(
+                resource_type="AWS::EC2::DHCPOptions",
+                resource_id="dopt-0001",
+                configuration={"DomainName": "corp.example.com", "NetbiosNodeType": "2"},
+            ),
+            "dopt-0001",
+            '  domain_name       = "corp.example.com"\n  netbios_node_type = "2"',
+        ),
+        (
             "AWS::EC2::Subnet",
             DiscoveredResource(
                 resource_type="AWS::EC2::Subnet",
@@ -158,6 +168,55 @@ def test_iam_role_imports_by_role_name_never_aroa_id() -> None:
     rendered = render_tf_file(spec, [role])
     assert 'id = "platform-readonly"' in rendered
     assert "AROAEXAMPLE9999999999" not in rendered
+
+
+def test_dhcp_options_fixture_generates_import_block_without_tags_or_arn(tmp_path: Path) -> None:
+    fixture_path = Path(__file__).parent / "fixtures" / "dhcp_options.json"
+    result = generate_imports(load_discovery(fixture_path), tmp_path)
+
+    assert [p.name for p in result.written_tf_files] == ["aws_vpc_dhcp_options.tf"]
+    assert result.supported_count == 1
+    assert result.unsupported_count == 0
+    rendered = (tmp_path / "aws_vpc_dhcp_options.tf").read_text(encoding="utf-8")
+    assert (
+        "import {\n"
+        "  to = aws_vpc_dhcp_options.dopt_0a1b2c3d4e5f00001\n"
+        '  id = "dopt-0a1b2c3d4e5f00001"\n'
+        "}\n"
+        "\n"
+        'resource "aws_vpc_dhcp_options" "dopt_0a1b2c3d4e5f00001" {\n'
+        '  domain_name = "corp.example.com"\n'
+        "}\n"
+    ) in rendered
+    assert "netbios_node_type" not in rendered
+    for leaked in ("canary-raw-tag-value-002", "arn:aws:ec2", "111122223333", "10.20.0.10"):
+        assert leaked not in rendered
+
+
+@pytest.mark.parametrize(
+    "configuration",
+    [
+        {},
+        {"DomainName": "", "NetbiosNodeType": ""},
+    ],
+)
+def test_dhcp_options_missing_or_empty_values_omit_attributes(
+    configuration: dict[str, str],
+) -> None:
+    rendered = render_tf_file(
+        ALLOWLIST["AWS::EC2::DHCPOptions"],
+        [
+            DiscoveredResource(
+                resource_type="AWS::EC2::DHCPOptions",
+                resource_id="dopt-0001",
+                configuration=configuration,
+            )
+        ],
+    )
+    assert '  id = "dopt-0001"' in rendered
+    assert "domain_name" not in rendered
+    assert "netbios_node_type" not in rendered
+    assert "# Identity attributes not present in snapshot; fill via tofu plan." in rendered
 
 
 def test_duplicate_sanitized_names_get_stable_collision_suffixes() -> None:

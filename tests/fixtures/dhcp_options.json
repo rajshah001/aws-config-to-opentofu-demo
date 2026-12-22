@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "1.0",
+  "region": "us-east-1",
+  "requestedTypes": [
+    "AWS::EC2::DHCPOptions"
+  ],
+  "tagFilterCount": 0,
+  "resources": [
+    {
+      "resourceType": "AWS::EC2::DHCPOptions",
+      "resourceId": "dopt-0a1b2c3d4e5f00001",
+      "resourceName": null,
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "arn": "arn:aws:ec2:us-east-1:111122223333:dhcp-options/dopt-0a1b2c3d4e5f00001",
+      "configuration": {
+        "DhcpOptionsId": "dopt-0a1b2c3d4e5f00001",
+        "DomainName": "corp.example.com",
+        "DomainNameServers": [
+          "10.20.0.10",
+          "10.20.0.11"
+        ],
+        "NtpServers": [
+          "169.254.169.123"
+        ],
+        "NetbiosNameServers": [
+          "10.20.0.20"
+        ],
+        "NetbiosNodeType": 2,
+        "ownerId": "111122223333",
+        "tags": [
+          {"key": "team", "value": "platform"},
+          {"key": "cost-center", "value": "canary-raw-tag-value-002"}
+        ]
+      }
+    }
+  ]
+}
