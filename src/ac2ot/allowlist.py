@@ -69,6 +69,27 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         ),
     ),
     ResourceSpec(
+        config_type="AWS::EC2::RouteTable",
+        tf_resource="aws_route_table",
+        id_attribute="id",
+        import_id_sources=("resourceId",),
+        identity_fields=(("vpc_id", ("configuration.vpcId",)),),
+    ),
+    ResourceSpec(
+        config_type="AWS::EC2::Volume",
+        tf_resource="aws_ebs_volume",
+        id_attribute="id",
+        import_id_sources=("resourceId",),
+        identity_fields=(
+            ("availability_zone", ("configuration.availabilityZone", "availabilityZone")),
+            ("size", ("configuration.size",)),
+            # aws_ebs_volume takes `type`; AWS Config records the volume type as volumeType.
+            ("type", ("configuration.volumeType",)),
+            ("encrypted", ("configuration.encrypted",)),
+            ("kms_key_id", ("configuration.kmsKeyId",)),
+        ),
+    ),
+    ResourceSpec(
         config_type="AWS::S3::Bucket",
         tf_resource="aws_s3_bucket",
         id_attribute="bucket",
