@@ -370,6 +370,89 @@ def test_missing_tags_preserved_when_no_tag_filter_given() -> None:
     assert doc.resources[0].tag_count == 0
 
 
+@pytest.mark.parametrize(
+    ("config_type", "resource_id", "resource_name", "raw_configuration", "expected_configuration"),
+    [
+        (
+            "AWS::SQS::Queue",
+            "https://sqs.us-east-1.amazonaws.com/123456789012/example-queue",
+            "example-queue",
+            {
+                "QueueName": "example-queue",
+                "QueueUrl": "https://sqs.us-east-1.amazonaws.com/123456789012/example-queue",
+                "VisibilityTimeout": "30",
+                "queueUrl": "lowercase-decoy",
+            },
+            {
+                "QueueName": "example-queue",
+                "QueueUrl": "https://sqs.us-east-1.amazonaws.com/123456789012/example-queue",
+            },
+        ),
+        (
+            "AWS::SNS::Topic",
+            "arn:aws:sns:us-east-1:123456789012:example-topic",
+            "example-topic",
+            {
+                "TopicArn": "arn:aws:sns:us-east-1:123456789012:example-topic",
+                "Owner": "123456789012",
+                "topicArn": "lowercase-decoy",
+                "TopicName": "not-a-config-property",
+            },
+            {"TopicArn": "arn:aws:sns:us-east-1:123456789012:example-topic"},
+        ),
+        (
+            "AWS::Lambda::Function",
+            "arn:aws:lambda:us-east-1:123456789012:function:example-function",
+            "example-function",
+            {
+                "functionName": "example-function",
+                "runtime": "python3.12",
+                "handler": "app.handler",
+                "role": "arn:aws:iam::123456789012:role/example-execution",
+                "memorySize": 128,
+            },
+            {"functionName": "example-function", "handler": "app.handler", "runtime": "python3.12"},
+        ),
+    ],
+)
+def test_discover_keeps_allowlisted_config_keys_and_discards_the_rest(
+    config_type: str,
+    resource_id: str,
+    resource_name: str,
+    raw_configuration: dict[str, object],
+    expected_configuration: dict[str, str],
+) -> None:
+    raw_client, stubber = _make_stubbed_config_client()
+    resource_key = {"resourceType": config_type, "resourceId": resource_id}
+    stubber.add_response(
+        "list_discovered_resources",
+        {"resourceIdentifiers": [resource_key]},
+        {"resourceType": config_type, "limit": 100},
+    )
+    stubber.add_response(
+        "batch_get_resource_config",
+        {
+            "baseConfigurationItems": [
+                {
+                    "resourceType": config_type,
+                    "resourceId": resource_id,
+                    "resourceName": resource_name,
+                    "configuration": json.dumps(raw_configuration),
+                }
+            ]
+        },
+        {"resourceKeys": [resource_key]},
+    )
+
+    with stubber:
+        doc = ConfigDiscoveryClient(client=raw_client).discover(resource_types=[config_type])
+        stubber.assert_no_pending_responses()
+
+    assert [r.resource_id for r in doc.resources] == [resource_id]
+    assert doc.resources[0].resource_name == resource_name
+    assert doc.resources[0].configuration == expected_configuration
+
+
 def test_empty_discovery_skips_batch_get_and_defaults_to_allowlist() -> None:
     raw_client, stubber = _make_stubbed_config_client("us-west-2")
 

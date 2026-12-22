@@ -14,24 +14,24 @@ def test_report_counts_and_unsupported_types_from_fixture(
     doc = load_discovery(fixture_discovery_path)
     summary = summarize_discovery(doc)
 
-    assert summary.total_resources == 12
-    assert summary.supported_resources == 9
-    assert summary.unsupported_resources == 3
-    assert summary.missing_tags_count == 4
-    assert summary.unsupported_by_type == (
-        ("AWS::Lambda::Function", 1),
-        ("AWS::RDS::DBInstance", 1),
-        ("AWS::SQS::Queue", 1),
-    )
+    assert summary.total_resources == 13
+    assert summary.supported_resources == 12
+    assert summary.unsupported_resources == 1
+    assert summary.missing_tags_count == 5
+    assert summary.unsupported_by_type == (("AWS::RDS::DBInstance", 1),)
 
     markdown = render_report(doc)
-    assert "| Total discovered resources | 12 |" in markdown
-    assert "| Supported resources (rendered) | 9 |" in markdown
-    assert "| Unsupported resources (not rendered) | 3 |" in markdown
-    assert "| Resources missing tags | 4 |" in markdown
+    assert "| Total discovered resources | 13 |" in markdown
+    assert "| Supported resources (rendered) | 12 |" in markdown
+    assert "| Unsupported resources (not rendered) | 1 |" in markdown
+    assert "| Resources missing tags | 5 |" in markdown
     assert "| `AWS::RDS::DBInstance` | 1 |" in markdown
-    assert "| `AWS::Lambda::Function` | 1 |" in markdown
-    assert "| `AWS::SQS::Queue` | 1 |" in markdown
+    assert "| `AWS::SQS::Queue` | `aws_sqs_queue` | `url` | `aws_sqs_queue.tf` | 1 |" in markdown
+    assert "| `AWS::SNS::Topic` | `aws_sns_topic` | `arn` | `aws_sns_topic.tf` | 1 |" in markdown
+    assert (
+        "| `AWS::Lambda::Function` | `aws_lambda_function` | `function_name` "
+        "| `aws_lambda_function.tf` | 1 |"
+    ) in markdown
 
 
 def test_report_never_prints_raw_tags(fixture_discovery_path: Path) -> None:
