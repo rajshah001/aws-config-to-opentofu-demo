@@ -16,6 +16,8 @@ EXPECTED_MAPPINGS = [
     ("AWS::EC2::SecurityGroup", "aws_security_group", "id"),
     ("AWS::EC2::VPC", "aws_vpc", "id"),
     ("AWS::EC2::Subnet", "aws_subnet", "id"),
+    ("AWS::EC2::NatGateway", "aws_nat_gateway", "id"),
+    ("AWS::ECR::Repository", "aws_ecr_repository", "name"),
     ("AWS::S3::Bucket", "aws_s3_bucket", "bucket"),
     ("AWS::IAM::Role", "aws_iam_role", "name"),
     ("AWS::DynamoDB::Table", "aws_dynamodb_table", "name"),
@@ -23,9 +25,41 @@ EXPECTED_MAPPINGS = [
 ]
 
 
-def test_allowlist_contains_exact_eight_supported_types() -> None:
-    assert len(ALLOWLIST) == 8
+def test_allowlist_contains_exact_ten_supported_types() -> None:
+    assert len(ALLOWLIST) == 10
     assert set(ALLOWLIST.keys()) == {row[0] for row in EXPECTED_MAPPINGS}
+
+
+@pytest.mark.parametrize(
+    ("config_type", "import_id_sources", "identity_fields"),
+    [
+        (
+            "AWS::EC2::NatGateway",
+            ("resourceId",),
+            (
+                ("subnet_id", ("configuration.subnetId",)),
+                ("connectivity_type", ("configuration.connectivityType",)),
+            ),
+        ),
+        (
+            "AWS::ECR::Repository",
+            ("configuration.RepositoryName", "resourceName"),
+            (
+                ("name", ("configuration.RepositoryName", "resourceName")),
+                ("image_tag_mutability", ("configuration.ImageTagMutability",)),
+            ),
+        ),
+    ],
+)
+def test_allowlist_paths_match_aws_config_configuration_key_names(
+    config_type: str,
+    import_id_sources: tuple[str, ...],
+    identity_fields: tuple[tuple[str, tuple[str, ...]], ...],
+) -> None:
+    spec = lookup_spec(config_type)
+    assert spec is not None
+    assert spec.import_id_sources == import_id_sources
+    assert spec.identity_fields == identity_fields
 
 
 @pytest.mark.parametrize(("config_type", "tf_resource", "id_attribute"), EXPECTED_MAPPINGS)
@@ -51,6 +85,8 @@ def test_allowlist_mapping_entry(
         "AWS::SQS::Queue",
         "AWS::KMS::Key",
         "AWS::SNS::Topic",
+        "AWS::EC2::InternetGateway",
+        "AWS::ECR::RepositoryCreationTemplate",
         "",
     ],
 )

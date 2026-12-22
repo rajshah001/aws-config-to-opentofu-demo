@@ -4,9 +4,11 @@
   "requestedTypes": [
     "AWS::DynamoDB::Table",
     "AWS::EC2::Instance",
+    "AWS::EC2::NatGateway",
     "AWS::EC2::SecurityGroup",
     "AWS::EC2::Subnet",
     "AWS::EC2::VPC",
+    "AWS::ECR::Repository",
     "AWS::EKS::Cluster",
     "AWS::IAM::Role",
     "AWS::Lambda::Function",
@@ -131,6 +133,34 @@
         "tags": {
           "team": "platform"
         }
+      }
+    },
+    {
+      "resourceType": "AWS::EC2::NatGateway",
+      "resourceId": "nat-0a1b2c3d4e5f00001",
+      "resourceName": null,
+      "awsRegion": "us-east-1",
+      "availabilityZone": "us-east-1a",
+      "configuration": {
+        "subnetId": "subnet-0a1b2c3d4e5f00001",
+        "connectivityType": "public",
+        "tags": [
+          {"key": "team", "value": "platform"}
+        ]
+      }
+    },
+    {
+      "resourceType": "AWS::ECR::Repository",
+      "resourceId": "example-app-images",
+      "resourceName": "example-app-images",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {
+        "RepositoryName": "example-app-images",
+        "ImageTagMutability": "IMMUTABLE",
+        "tags": [
+          {"key": "team", "value": "platform"}
+        ]
       }
     },
     {

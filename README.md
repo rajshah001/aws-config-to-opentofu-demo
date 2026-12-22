@@ -6,7 +6,7 @@
 
 - **Minimal read-only AWS permissions:** `ac2ot discover` calls only two AWS Config APIs — `config:ListDiscoveredResources` and `config:BatchGetResourceConfig` — with pagination and 100-key batching behind a single thin client (`ConfigDiscoveryClient`).
 - **Offline generation & reporting:** `ac2ot generate` and `ac2ot report` run 100% offline with no AWS credentials and do not even import `boto3`.
-- **Single strict allowlist:** Only 8 allowlisted AWS Config resource types are rendered to HCL. Every other discovered type is counted and listed in `report.md` and never rendered to `.tf`.
+- **Single strict allowlist:** Only 10 allowlisted AWS Config resource types are rendered to HCL. Every other discovered type is counted and listed in `report.md` and never rendered to `.tf`.
 - **Canonical, deterministic HCL:** Output is formatted to `tofu fmt` canonical alignment natively, sanitizes HCL resource labels safely with collision-resistant deterministic suffixes, and produces byte-identical files across reruns.
 - **No raw tag leakage:** Tags are used strictly in memory for discovery filtering and missing-tag counts; raw tag keys and values are never written to `discovery.json`, `.tf` files, `report.md`, or CLI logs.
 - **No state mutations:** `ac2ot` never runs `tofu apply` and never touches OpenTofu state.
@@ -19,6 +19,8 @@
 | `AWS::EC2::SecurityGroup` | `aws_security_group` | `id` | `resourceId` | `aws_security_group.tf` |
 | `AWS::EC2::VPC` | `aws_vpc` | `id` | `resourceId` | `aws_vpc.tf` |
 | `AWS::EC2::Subnet` | `aws_subnet` | `id` | `resourceId` | `aws_subnet.tf` |
+| `AWS::EC2::NatGateway` | `aws_nat_gateway` | `id` | `resourceId` | `aws_nat_gateway.tf` |
+| `AWS::ECR::Repository` | `aws_ecr_repository` | `name` | `configuration.RepositoryName` (fallback `resourceName`) | `aws_ecr_repository.tf` |
 | `AWS::S3::Bucket` | `aws_s3_bucket` | `bucket` | `resourceName` (fallback `resourceId`) | `aws_s3_bucket.tf` |
 | `AWS::IAM::Role` | `aws_iam_role` | `name` | `resourceName` (fallback `configuration.roleName`, `resourceId`) | `aws_iam_role.tf` |
 | `AWS::DynamoDB::Table` | `aws_dynamodb_table` | `name` | `resourceName` (fallback `configuration.tableName`, `resourceId`) | `aws_dynamodb_table.tf` |
@@ -72,7 +74,7 @@ Optional flags:
 - `--profile`: AWS CLI profile name.
 - `--region`: AWS region name.
 - `--tags`: Filter resources by `key=value` tag (repeatable or comma-separated; AND semantics).
-- `--types`: Specific AWS Config resource types to query (repeatable or comma-separated; defaults to all 8 allowlisted types).
+- `--types`: Specific AWS Config resource types to query (repeatable or comma-separated; defaults to all 10 allowlisted types).
 - `--out`: Output JSON path (default: `discovery.json`).
 
 #### Minimal Read-Only IAM Policy
@@ -106,7 +108,7 @@ tofu fmt -check -recursive out/
 Observed output:
 
 ```text
-Generated 8 .tf file(s) (9 supported, 3 unsupported) and out/report.md
+Generated 10 .tf file(s) (11 supported, 3 unsupported) and out/report.md
 ```
 
 Example generated `out/aws_security_group.tf`:
@@ -167,8 +169,8 @@ Observed output:
 
 | Metric | Value |
 | --- | ---: |
-| Total discovered resources | 12 |
-| Supported resources (rendered) | 9 |
+| Total discovered resources | 14 |
+| Supported resources (rendered) | 11 |
 | Unsupported resources (not rendered) | 3 |
 | Resources missing tags | 4 |
 | Tag filters applied | 1 |
@@ -180,9 +182,11 @@ Observed output:
 | --- | --- | --- | --- | ---: |
 | `AWS::DynamoDB::Table` | `aws_dynamodb_table` | `name` | `aws_dynamodb_table.tf` | 1 |
 | `AWS::EC2::Instance` | `aws_instance` | `id` | `aws_instance.tf` | 1 |
+| `AWS::EC2::NatGateway` | `aws_nat_gateway` | `id` | `aws_nat_gateway.tf` | 1 |
 | `AWS::EC2::SecurityGroup` | `aws_security_group` | `id` | `aws_security_group.tf` | 2 |
 | `AWS::EC2::Subnet` | `aws_subnet` | `id` | `aws_subnet.tf` | 1 |
 | `AWS::EC2::VPC` | `aws_vpc` | `id` | `aws_vpc.tf` | 1 |
+| `AWS::ECR::Repository` | `aws_ecr_repository` | `name` | `aws_ecr_repository.tf` | 1 |
 | `AWS::EKS::Cluster` | `aws_eks_cluster` | `name` | `aws_eks_cluster.tf` | 1 |
 | `AWS::IAM::Role` | `aws_iam_role` | `name` | `aws_iam_role.tf` | 1 |
 | `AWS::S3::Bucket` | `aws_s3_bucket` | `bucket` | `aws_s3_bucket.tf` | 1 |
