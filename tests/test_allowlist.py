@@ -15,6 +15,7 @@ EXPECTED_MAPPINGS = [
     ("AWS::EC2::Instance", "aws_instance", "id"),
     ("AWS::EC2::SecurityGroup", "aws_security_group", "id"),
     ("AWS::EC2::VPC", "aws_vpc", "id"),
+    ("AWS::EC2::DHCPOptions", "aws_vpc_dhcp_options", "id"),
     ("AWS::EC2::Subnet", "aws_subnet", "id"),
     ("AWS::S3::Bucket", "aws_s3_bucket", "bucket"),
     ("AWS::IAM::Role", "aws_iam_role", "name"),
@@ -23,9 +24,24 @@ EXPECTED_MAPPINGS = [
 ]
 
 
-def test_allowlist_contains_exact_eight_supported_types() -> None:
-    assert len(ALLOWLIST) == 8
+def test_allowlist_contains_exact_nine_supported_types() -> None:
+    assert len(ALLOWLIST) == 9
     assert set(ALLOWLIST.keys()) == {row[0] for row in EXPECTED_MAPPINGS}
+
+
+def test_dhcp_options_imports_by_resource_id_and_maps_scalar_fields() -> None:
+    spec = lookup_spec("AWS::EC2::DHCPOptions")
+    assert spec is not None
+    assert spec.import_id_sources == ("resourceId",)
+    assert spec.identity_fields == (
+        ("domain_name", ("configuration.DomainName",)),
+        ("netbios_node_type", ("configuration.NetbiosNodeType",)),
+    )
+
+
+def test_safe_config_keys_skip_computed_values_arns_and_tags() -> None:
+    assert {"DomainName", "NetbiosNodeType"} <= SAFE_CONFIG_KEYS
+    assert not {"DhcpOptionsId", "ownerId", "arn", "tags"} & SAFE_CONFIG_KEYS
 
 
 @pytest.mark.parametrize(("config_type", "tf_resource", "id_attribute"), EXPECTED_MAPPINGS)

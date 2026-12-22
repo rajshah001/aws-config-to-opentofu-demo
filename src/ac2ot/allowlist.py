@@ -58,6 +58,16 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         identity_fields=(("cidr_block", ("configuration.cidrBlock",)),),
     ),
     ResourceSpec(
+        config_type="AWS::EC2::DHCPOptions",
+        tf_resource="aws_vpc_dhcp_options",
+        id_attribute="id",
+        import_id_sources=("resourceId",),
+        identity_fields=(
+            ("domain_name", ("configuration.DomainName",)),
+            ("netbios_node_type", ("configuration.NetbiosNodeType",)),
+        ),
+    ),
+    ResourceSpec(
         config_type="AWS::EC2::Subnet",
         tf_resource="aws_subnet",
         id_attribute="id",
