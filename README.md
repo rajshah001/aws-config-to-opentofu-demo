@@ -52,6 +52,7 @@ Options:
   --help     Show the message and exit.
 
 Commands:
+  clickops  Detect ClickOps bypass (writes outside the IaC principal) in...
   discover  Discover AWS resources via read-only AWS Config APIs.
   generate  Generate OpenTofu import blocks, skeleton HCL, and report.md...
   report    Render a Markdown discovery report offline (counts and...
@@ -204,6 +205,47 @@ The following AWS Config resource types are outside the `ac2ot` allowlist and ar
 3. Inspect planned imports with `tofu plan` (or generate full resource bodies with `tofu plan -generate-config-out=generated/` against `import {}` blocks).
 4. `ac2ot` never runs `tofu apply` and never touches OpenTofu state.
 ```
+
+### 4. Detect ClickOps bypass from a CloudTrail export (offline)
+
+Feed a CloudTrail export to `ac2ot clickops` to list write API calls on allowlisted resource types that were made outside your IaC principal (a ClickOps bypass), so drift shows up before `ac2ot discover` finds it. Like `generate` and `report`, it makes no AWS calls and does not import `boto3`.
+
+```bash
+uv run ac2ot clickops \
+  --input tests/fixtures/cloudtrail_events.json \
+  --iac-principal terraform-ci
+```
+
+Observed output:
+
+```markdown
+# ClickOps Bypass Findings
+
+| Event time | Identity type | Principal ARN | Event name | Region | Resource types | Resource ARNs |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2025-11-03T09:14:02Z | IAMUser | `arn:aws:iam::123456789012:user/alice` | `CreateSecurityGroup` | us-east-1 | `AWS::EC2::SecurityGroup` | - |
+| 2026-01-14T08:55:31Z | IAMUser | `arn:aws:iam::123456789012:user/alice` | `CreateBucket` | us-east-1 | `AWS::S3::Bucket` | `arn:aws:s3:::example-prod-logs` |
+| 2026-01-14T10:41:07Z | IAMUser | `arn:aws:iam::123456789012:user/alice` | `RunInstances` | us-east-1 | `AWS::EC2::Instance` | `arn:aws:ec2:us-east-1:123456789012:instance/i-0f1e2d3c4b5a69788` |
+| 2026-01-14T11:02:19Z | Root | `arn:aws:iam::123456789012:root` | `CreateRole` | us-east-1 | `AWS::IAM::Role` | - |
+
+| Resource type | Findings |
+| --- | ---: |
+| `AWS::EC2::Instance` | 1 |
+| `AWS::EC2::SecurityGroup` | 1 |
+| `AWS::IAM::Role` | 1 |
+| `AWS::S3::Bucket` | 1 |
+```
+
+Optional flags:
+
+- `--input`: CloudTrail records as a JSON array, a log file envelope (`{"Records": [...]}`), a single record object, or JSON Lines.
+- `--iac-principal`: Case-insensitive substring matched against `userIdentity.arn`, `userName`, `principalId` and `sessionContext.sessionIssuer.arn` (repeatable). A `Root` identity is always flagged.
+- `--format json`: Emit a JSON array for scripting. Piped stdout is always valid JSON; the `No ClickOps bypass found` notice is written to stderr.
+- `--out`: Output path (default: stdout).
+
+Exit codes: `0` with or without findings, `2` for malformed input (unreadable, invalid JSON, or a record that is not a JSON object).
+
+Resource types are read from `resources[]` and only allowlisted types are reported. Note that `resources[].resourceType` is absent on older records (CloudTrail log files key the field as `type`, which is read as well), so when a record carries no typed resource the type falls back to a built-in `(eventSource, eventName)` table, for example `ec2.amazonaws.com` / `RunInstances` → `AWS::EC2::Instance`. Records with no resolvable type are skipped.
 
 ## Bringing Resources Under OpenTofu Management
 

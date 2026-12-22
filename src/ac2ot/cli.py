@@ -7,6 +7,13 @@ from pathlib import Path
 import click
 
 from ac2ot import __version__
+from ac2ot.clickops import (
+    NO_BYPASS_MESSAGE,
+    detect_clickops,
+    load_events,
+    render_clickops_json,
+    render_clickops_markdown,
+)
 from ac2ot.discovery import (
     dump_discovery,
     load_discovery,
@@ -138,3 +145,59 @@ def report(input_path: Path, out_path: Path | None) -> None:
         click.echo(f"Wrote report -> {out_path}")
     else:
         click.echo(markdown, nl=False)
+
+
+@main.command()
+@click.option(
+    "--input",
+    "input_path",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False, readable=True, path_type=Path),
+    help="Path to a CloudTrail export (log file, record array, single record, or JSON Lines).",
+)
+@click.option(
+    "--iac-principal",
+    "iac_principals",
+    multiple=True,
+    help="Case-insensitive substring matching the IaC identity to ignore (repeatable).",
+)
+@click.option(
+    "--format",
+    "output_format",
+    type=click.Choice(["table", "json"]),
+    default="table",
+    show_default=True,
+    help="Output format for findings.",
+)
+@click.option(
+    "--out",
+    "out_path",
+    default=None,
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Optional path to write findings (defaults to stdout).",
+)
+def clickops(
+    input_path: Path,
+    iac_principals: tuple[str, ...],
+    output_format: str,
+    out_path: Path | None,
+) -> None:
+    """Detect ClickOps bypass (writes outside the IaC principal) in a CloudTrail export offline."""
+    try:
+        findings = detect_clickops(load_events(input_path), iac_principals)
+    except ValueError as exc:
+        # UsageError is the ClickException that exits with code 2 on malformed input.
+        raise click.UsageError(str(exc)) from exc
+
+    if not findings and (output_format == "json" or out_path is not None):
+        click.echo(NO_BYPASS_MESSAGE, err=True)
+    if output_format == "json":
+        content = render_clickops_json(findings)
+    else:
+        content = render_clickops_markdown(findings)
+    if out_path is not None:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(content, encoding="utf-8", newline="\n")
+        click.echo(f"Wrote ClickOps bypass report -> {out_path}")
+    else:
+        click.echo(content, nl=False)
