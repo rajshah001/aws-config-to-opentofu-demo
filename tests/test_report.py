@@ -15,21 +15,20 @@ def test_report_counts_and_unsupported_types_from_fixture(
     summary = summarize_discovery(doc)
 
     assert summary.total_resources == 12
-    assert summary.supported_resources == 9
-    assert summary.unsupported_resources == 3
+    assert summary.supported_resources == 10
+    assert summary.unsupported_resources == 2
     assert summary.missing_tags_count == 4
-    assert summary.unsupported_by_type == (
-        ("AWS::Lambda::Function", 1),
-        ("AWS::RDS::DBInstance", 1),
-        ("AWS::SQS::Queue", 1),
-    )
+    assert summary.unsupported_by_type == (("AWS::Lambda::Function", 1), ("AWS::SQS::Queue", 1))
 
     markdown = render_report(doc)
     assert "| Total discovered resources | 12 |" in markdown
-    assert "| Supported resources (rendered) | 9 |" in markdown
-    assert "| Unsupported resources (not rendered) | 3 |" in markdown
+    assert "| Supported resources (rendered) | 10 |" in markdown
+    assert "| Unsupported resources (not rendered) | 2 |" in markdown
     assert "| Resources missing tags | 4 |" in markdown
-    assert "| `AWS::RDS::DBInstance` | 1 |" in markdown
+    assert (
+        "| `AWS::RDS::DBInstance` | `aws_db_instance` | `identifier` | `aws_db_instance.tf` | 1 |"
+        in markdown
+    )
     assert "| `AWS::Lambda::Function` | 1 |" in markdown
     assert "| `AWS::SQS::Queue` | 1 |" in markdown
 

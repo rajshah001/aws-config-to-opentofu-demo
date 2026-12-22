@@ -35,7 +35,7 @@ def test_cli_generate_offline_and_no_raw_tags(
         ["generate", "--input", str(fixture_discovery_path), "--out", str(out_dir)],
     )
     assert result.exit_code == 0, result.output
-    assert "Generated 8 .tf file(s) (9 supported, 3 unsupported)" in result.output
+    assert "Generated 9 .tf file(s) (10 supported, 2 unsupported)" in result.output
     assert "canary-raw-tag-value-001" not in result.output
     assert (out_dir / "report.md").exists()
     assert (out_dir / "aws_s3_bucket.tf").exists()

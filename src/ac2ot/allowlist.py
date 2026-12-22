@@ -90,6 +90,19 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         identity_fields=(("name", ("resourceName", "configuration.tableName", "resourceId")),),
     ),
     ResourceSpec(
+        config_type="AWS::RDS::DBInstance",
+        tf_resource="aws_db_instance",
+        id_attribute="identifier",
+        import_id_sources=("configuration.dBInstanceIdentifier", "resourceName", "resourceId"),
+        identity_fields=(
+            ("engine", ("configuration.engine",)),
+            ("instance_class", ("configuration.dBInstanceClass",)),
+            ("storage_type", ("configuration.storageType",)),
+            ("db_name", ("configuration.dBName",)),
+            ("kms_key_id", ("configuration.kmsKeyId",)),
+        ),
+    ),
+    ResourceSpec(
         config_type="AWS::EKS::Cluster",
         tf_resource="aws_eks_cluster",
         id_attribute="name",
