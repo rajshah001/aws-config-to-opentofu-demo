@@ -16,6 +16,7 @@ EXPECTED_MAPPINGS = [
     ("AWS::EC2::SecurityGroup", "aws_security_group", "id"),
     ("AWS::EC2::VPC", "aws_vpc", "id"),
     ("AWS::EC2::Subnet", "aws_subnet", "id"),
+    ("AWS::EC2::RouteTable", "aws_route_table", "id"),
     ("AWS::S3::Bucket", "aws_s3_bucket", "bucket"),
     ("AWS::IAM::Role", "aws_iam_role", "name"),
     ("AWS::DynamoDB::Table", "aws_dynamodb_table", "name"),
@@ -23,8 +24,8 @@ EXPECTED_MAPPINGS = [
 ]
 
 
-def test_allowlist_contains_exact_eight_supported_types() -> None:
-    assert len(ALLOWLIST) == 8
+def test_allowlist_contains_exact_nine_supported_types() -> None:
+    assert len(ALLOWLIST) == 9
     assert set(ALLOWLIST.keys()) == {row[0] for row in EXPECTED_MAPPINGS}
 
 
@@ -41,6 +42,20 @@ def test_allowlist_mapping_entry(
     assert spec.id_attribute == id_attribute
     assert len(spec.import_id_sources) >= 1
     assert len(spec.identity_fields) >= 1
+
+
+def test_ec2_routetable_imports_by_resource_id() -> None:
+    spec = lookup_spec("AWS::EC2::RouteTable")
+    assert spec is not None
+    assert spec.import_id_sources == ("resourceId",)
+
+
+def test_ec2_routetable_maps_only_vpc_id() -> None:
+    spec = lookup_spec("AWS::EC2::RouteTable")
+    assert spec is not None
+    # Routes, associations, propagating gateways, and tags are nested or computed,
+    # so only the VPC membership round-trips as HCL.
+    assert spec.identity_fields == (("vpc_id", ("configuration.vpcId",)),)
 
 
 @pytest.mark.parametrize(
