@@ -96,6 +96,34 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         import_id_sources=("resourceName", "configuration.name", "resourceId"),
         identity_fields=(("name", ("resourceName", "configuration.name", "resourceId")),),
     ),
+    # SQS and SNS configuration keys are PascalCase in AWS Config (unlike the
+    # lowerCamelCase keys above) and are matched case-sensitively. The AWS
+    # provider computes `url` and `arn`, so they are only ever used as the import ID.
+    ResourceSpec(
+        config_type="AWS::SQS::Queue",
+        tf_resource="aws_sqs_queue",
+        id_attribute="url",
+        import_id_sources=("configuration.QueueUrl", "resourceId"),
+        identity_fields=(("name", ("resourceName", "configuration.QueueName")),),
+    ),
+    ResourceSpec(
+        config_type="AWS::SNS::Topic",
+        tf_resource="aws_sns_topic",
+        id_attribute="arn",
+        import_id_sources=("configuration.TopicArn", "resourceId"),
+        identity_fields=(("name", ("resourceName",)),),
+    ),
+    ResourceSpec(
+        config_type="AWS::Lambda::Function",
+        tf_resource="aws_lambda_function",
+        id_attribute="function_name",
+        import_id_sources=("configuration.functionName", "resourceName", "resourceId"),
+        identity_fields=(
+            ("function_name", ("configuration.functionName", "resourceName")),
+            ("runtime", ("configuration.runtime",)),
+            ("handler", ("configuration.handler",)),
+        ),
+    ),
 )
 
 ALLOWLIST: Mapping[str, ResourceSpec] = MappingProxyType(

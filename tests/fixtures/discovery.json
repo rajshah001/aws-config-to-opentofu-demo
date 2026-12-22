@@ -12,6 +12,7 @@
     "AWS::Lambda::Function",
     "AWS::RDS::DBInstance",
     "AWS::S3::Bucket",
+    "AWS::SNS::Topic",
     "AWS::SQS::Queue"
   ],
   "tagFilterCount": 1,
@@ -143,11 +144,14 @@
     },
     {
       "resourceType": "AWS::Lambda::Function",
-      "resourceId": "example-billing-sync",
+      "resourceId": "arn:aws:lambda:us-east-1:123456789012:function:example-billing-sync",
       "resourceName": "example-billing-sync",
       "awsRegion": "us-east-1",
       "availabilityZone": null,
       "configuration": {
+        "functionName": "example-billing-sync",
+        "handler": "app.handler",
+        "runtime": "python3.12",
         "tags": {
           "team": "platform"
         }
@@ -155,11 +159,24 @@
     },
     {
       "resourceType": "AWS::SQS::Queue",
-      "resourceId": "example-dead-letter-queue",
+      "resourceId": "https://sqs.us-east-1.amazonaws.com/123456789012/example-dead-letter-queue",
       "resourceName": "example-dead-letter-queue",
       "awsRegion": "us-east-1",
       "availabilityZone": null,
-      "configuration": {}
+      "configuration": {
+        "QueueName": "example-dead-letter-queue",
+        "QueueUrl": "https://sqs.us-east-1.amazonaws.com/123456789012/example-dead-letter-queue"
+      }
+    },
+    {
+      "resourceType": "AWS::SNS::Topic",
+      "resourceId": "arn:aws:sns:us-east-1:123456789012:example-alerts-topic",
+      "resourceName": "example-alerts-topic",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {
+        "TopicArn": "arn:aws:sns:us-east-1:123456789012:example-alerts-topic"
+      }
     }
   ]
 }

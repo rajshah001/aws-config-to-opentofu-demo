@@ -20,11 +20,14 @@ EXPECTED_MAPPINGS = [
     ("AWS::IAM::Role", "aws_iam_role", "name"),
     ("AWS::DynamoDB::Table", "aws_dynamodb_table", "name"),
     ("AWS::EKS::Cluster", "aws_eks_cluster", "name"),
+    ("AWS::SQS::Queue", "aws_sqs_queue", "url"),
+    ("AWS::SNS::Topic", "aws_sns_topic", "arn"),
+    ("AWS::Lambda::Function", "aws_lambda_function", "function_name"),
 ]
 
 
-def test_allowlist_contains_exact_eight_supported_types() -> None:
-    assert len(ALLOWLIST) == 8
+def test_allowlist_contains_exact_eleven_supported_types() -> None:
+    assert len(ALLOWLIST) == 11
     assert set(ALLOWLIST.keys()) == {row[0] for row in EXPECTED_MAPPINGS}
 
 
@@ -47,10 +50,7 @@ def test_allowlist_mapping_entry(
     "unsupported_type",
     [
         "AWS::RDS::DBInstance",
-        "AWS::Lambda::Function",
-        "AWS::SQS::Queue",
         "AWS::KMS::Key",
-        "AWS::SNS::Topic",
         "",
     ],
 )
@@ -73,3 +73,11 @@ def test_safe_config_keys_never_include_raw_tags() -> None:
     assert "cidrBlock" in SAFE_CONFIG_KEYS
     assert "vpcId" in SAFE_CONFIG_KEYS
     assert "roleName" in SAFE_CONFIG_KEYS
+
+
+def test_safe_config_keys_cover_new_types_with_aws_config_casing() -> None:
+    # AWS Config key casing is per service type and matched case-sensitively:
+    # SQS and SNS record PascalCase keys, Lambda records lowerCamelCase keys.
+    reference_keys = {"QueueUrl", "QueueName", "TopicArn", "functionName", "runtime", "handler"}
+    assert reference_keys <= SAFE_CONFIG_KEYS
+    assert not {"queueUrl", "queueName", "topicArn", "topicName"} & SAFE_CONFIG_KEYS

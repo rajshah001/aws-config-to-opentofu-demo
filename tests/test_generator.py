@@ -18,6 +18,10 @@ from ac2ot.generator import (
     sanitize_hcl_name,
 )
 
+QUEUE_URL = "https://sqs.us-east-1.amazonaws.com/123456789012/example-dead-letter-queue"
+TOPIC_ARN = "arn:aws:sns:us-east-1:123456789012:example-alerts-topic"
+FUNCTION_ARN = "arn:aws:lambda:us-east-1:123456789012:function:example-billing-sync"
+
 
 @pytest.mark.parametrize(
     ("raw", "fallback", "expected"),
@@ -133,6 +137,47 @@ def test_hcl_quote_escapes_special_sequences() -> None:
             "core-eks",
             '  name = "core-eks"',
         ),
+        # Decoy resource ids and names prove each import ID and identity attribute
+        # is resolved from the highest-priority declared source only.
+        (
+            "AWS::SQS::Queue",
+            DiscoveredResource(
+                resource_type="AWS::SQS::Queue",
+                resource_id="sqs-resource-id-decoy",
+                resource_name="example-dead-letter-queue",
+                configuration={"QueueName": "queue-name-decoy", "QueueUrl": QUEUE_URL},
+            ),
+            QUEUE_URL,
+            '  name = "example-dead-letter-queue"',
+        ),
+        (
+            "AWS::SNS::Topic",
+            DiscoveredResource(
+                resource_type="AWS::SNS::Topic",
+                resource_id="sns-resource-id-decoy",
+                resource_name="example-alerts-topic",
+                configuration={"TopicArn": TOPIC_ARN},
+            ),
+            TOPIC_ARN,
+            '  name = "example-alerts-topic"',
+        ),
+        (
+            "AWS::Lambda::Function",
+            DiscoveredResource(
+                resource_type="AWS::Lambda::Function",
+                resource_id=FUNCTION_ARN,
+                resource_name="function-name-decoy",
+                configuration={
+                    "functionName": "example-billing-sync",
+                    "runtime": "python3.12",
+                    "handler": "app.handler",
+                },
+            ),
+            "example-billing-sync",
+            '  function_name = "example-billing-sync"\n'
+            '  runtime       = "python3.12"\n'
+            '  handler       = "app.handler"',
+        ),
     ],
 )
 def test_render_tf_file_all_supported_types(
@@ -158,6 +203,91 @@ def test_iam_role_imports_by_role_name_never_aroa_id() -> None:
     rendered = render_tf_file(spec, [role])
     assert 'id = "platform-readonly"' in rendered
     assert "AROAEXAMPLE9999999999" not in rendered
+
+
+def test_sqs_and_sns_skeletons_omit_computed_only_provider_attributes() -> None:
+    # `url` (aws_sqs_queue) and `arn` (aws_sns_topic) are computed-only in the AWS
+    # provider: the queue URL and topic ARN may only ever appear as the import ID.
+    queue = DiscoveredResource(
+        resource_type="AWS::SQS::Queue",
+        resource_id=QUEUE_URL,
+        resource_name="example-dead-letter-queue",
+        configuration={"QueueName": "example-dead-letter-queue", "QueueUrl": QUEUE_URL},
+    )
+    queue_rendered = render_tf_file(ALLOWLIST["AWS::SQS::Queue"], [queue])
+    assert queue_rendered.count(QUEUE_URL) == 1
+    assert (
+        'resource "aws_sqs_queue" "example_dead_letter_queue" {\n'
+        '  name = "example-dead-letter-queue"\n'
+        "}"
+    ) in queue_rendered
+
+    topic = DiscoveredResource(
+        resource_type="AWS::SNS::Topic",
+        resource_id=TOPIC_ARN,
+        resource_name="example-alerts-topic",
+        configuration={"TopicArn": TOPIC_ARN},
+    )
+    topic_rendered = render_tf_file(ALLOWLIST["AWS::SNS::Topic"], [topic])
+    assert topic_rendered.count(TOPIC_ARN) == 1
+    assert (
+        'resource "aws_sns_topic" "example_alerts_topic" {\n  name = "example-alerts-topic"\n}'
+    ) in topic_rendered
+
+
+@pytest.mark.parametrize(
+    ("config_type", "resource", "expected_import_id"),
+    [
+        (
+            "AWS::SQS::Queue",
+            DiscoveredResource(
+                resource_type="AWS::SQS::Queue",
+                resource_id=QUEUE_URL,
+                resource_name="example-dead-letter-queue",
+                configuration={},
+            ),
+            QUEUE_URL,
+        ),
+        (
+            "AWS::SNS::Topic",
+            DiscoveredResource(
+                resource_type="AWS::SNS::Topic",
+                resource_id=TOPIC_ARN,
+                resource_name="example-alerts-topic",
+                configuration={},
+            ),
+            TOPIC_ARN,
+        ),
+        (
+            "AWS::Lambda::Function",
+            DiscoveredResource(
+                resource_type="AWS::Lambda::Function",
+                resource_id=FUNCTION_ARN,
+                resource_name="example-billing-sync",
+                configuration={"runtime": "python3.12", "handler": "app.handler"},
+            ),
+            "example-billing-sync",
+        ),
+    ],
+)
+def test_new_types_import_id_falls_back_in_declared_order(
+    config_type: str,
+    resource: DiscoveredResource,
+    expected_import_id: str,
+) -> None:
+    rendered = render_tf_file(ALLOWLIST[config_type], [resource])
+    assert f'  id = "{expected_import_id}"' in rendered
+
+
+def test_lambda_function_without_a_name_never_uses_its_arn_as_function_name() -> None:
+    spec = ALLOWLIST["AWS::Lambda::Function"]
+    unnamed = DiscoveredResource(
+        resource_type="AWS::Lambda::Function",
+        resource_id=FUNCTION_ARN,
+    )
+    rendered = render_tf_file(spec, [unnamed])
+    assert f'  id = "{FUNCTION_ARN}"' in rendered
+    assert "function_name" not in rendered
 
 
 def test_duplicate_sanitized_names_get_stable_collision_suffixes() -> None:
@@ -195,23 +325,20 @@ def test_unsupported_types_are_never_rendered_to_tf(
         "aws_eks_cluster.tf",
         "aws_iam_role.tf",
         "aws_instance.tf",
+        "aws_lambda_function.tf",
         "aws_s3_bucket.tf",
         "aws_security_group.tf",
+        "aws_sns_topic.tf",
+        "aws_sqs_queue.tf",
         "aws_subnet.tf",
         "aws_vpc.tf",
     ]
-    assert result.supported_count == 9
-    assert result.unsupported_count == 3
-    assert result.unsupported_types == (
-        "AWS::Lambda::Function",
-        "AWS::RDS::DBInstance",
-        "AWS::SQS::Queue",
-    )
+    assert result.supported_count == 12
+    assert result.unsupported_count == 1
+    assert result.unsupported_types == ("AWS::RDS::DBInstance",)
 
     all_tf_text = "\n".join(p.read_text(encoding="utf-8") for p in result.written_tf_files)
     assert "example-analytics-db" not in all_tf_text
-    assert "example-billing-sync" not in all_tf_text
-    assert "example-dead-letter-queue" not in all_tf_text
 
 
 def test_only_unsupported_types_writes_zero_tf_files_and_report(tmp_path: Path) -> None:
