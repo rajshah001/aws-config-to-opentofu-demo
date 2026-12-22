@@ -6,7 +6,7 @@
 
 - **Minimal read-only AWS permissions:** `ac2ot discover` calls only two AWS Config APIs — `config:ListDiscoveredResources` and `config:BatchGetResourceConfig` — with pagination and 100-key batching behind a single thin client (`ConfigDiscoveryClient`).
 - **Offline generation & reporting:** `ac2ot generate` and `ac2ot report` run 100% offline with no AWS credentials and do not even import `boto3`.
-- **Single strict allowlist:** Only 8 allowlisted AWS Config resource types are rendered to HCL. Every other discovered type is counted and listed in `report.md` and never rendered to `.tf`.
+- **Single strict allowlist:** Only 11 allowlisted AWS Config resource types are rendered to HCL. Every other discovered type is counted and listed in `report.md` and never rendered to `.tf`.
 - **Canonical, deterministic HCL:** Output is formatted to `tofu fmt` canonical alignment natively, sanitizes HCL resource labels safely with collision-resistant deterministic suffixes, and produces byte-identical files across reruns.
 - **No raw tag leakage:** Tags are used strictly in memory for discovery filtering and missing-tag counts; raw tag keys and values are never written to `discovery.json`, `.tf` files, `report.md`, or CLI logs.
 - **No state mutations:** `ac2ot` never runs `tofu apply` and never touches OpenTofu state.
@@ -23,8 +23,11 @@
 | `AWS::IAM::Role` | `aws_iam_role` | `name` | `resourceName` (fallback `configuration.roleName`, `resourceId`) | `aws_iam_role.tf` |
 | `AWS::DynamoDB::Table` | `aws_dynamodb_table` | `name` | `resourceName` (fallback `configuration.tableName`, `resourceId`) | `aws_dynamodb_table.tf` |
 | `AWS::EKS::Cluster` | `aws_eks_cluster` | `name` | `resourceName` (fallback `configuration.name`, `resourceId`) | `aws_eks_cluster.tf` |
+| `AWS::SQS::Queue` | `aws_sqs_queue` | `url` | `configuration.QueueUrl` (fallback `resourceId`) | `aws_sqs_queue.tf` |
+| `AWS::SNS::Topic` | `aws_sns_topic` | `arn` | `configuration.TopicArn` (fallback `resourceId`) | `aws_sns_topic.tf` |
+| `AWS::Lambda::Function` | `aws_lambda_function` | `function_name` | `configuration.functionName` (fallback `resourceName`, `resourceId`) | `aws_lambda_function.tf` |
 
-Any resource type outside this table (for example `AWS::RDS::DBInstance`, `AWS::Lambda::Function`, `AWS::SQS::Queue`) is reported under **Unsupported Resource Types** and never rendered.
+Any resource type outside this table (for example `AWS::RDS::DBInstance`) is reported under **Unsupported Resource Types** and never rendered.
 
 ## Installation
 
@@ -72,7 +75,7 @@ Optional flags:
 - `--profile`: AWS CLI profile name.
 - `--region`: AWS region name.
 - `--tags`: Filter resources by `key=value` tag (repeatable or comma-separated; AND semantics).
-- `--types`: Specific AWS Config resource types to query (repeatable or comma-separated; defaults to all 8 allowlisted types).
+- `--types`: Specific AWS Config resource types to query (repeatable or comma-separated; defaults to all 11 allowlisted types).
 - `--out`: Output JSON path (default: `discovery.json`).
 
 #### Minimal Read-Only IAM Policy
@@ -106,7 +109,7 @@ tofu fmt -check -recursive out/
 Observed output:
 
 ```text
-Generated 8 .tf file(s) (9 supported, 3 unsupported) and out/report.md
+Generated 11 .tf file(s) (12 supported, 1 unsupported) and out/report.md
 ```
 
 Example generated `out/aws_security_group.tf`:
@@ -167,10 +170,10 @@ Observed output:
 
 | Metric | Value |
 | --- | ---: |
-| Total discovered resources | 12 |
-| Supported resources (rendered) | 9 |
-| Unsupported resources (not rendered) | 3 |
-| Resources missing tags | 4 |
+| Total discovered resources | 13 |
+| Supported resources (rendered) | 12 |
+| Unsupported resources (not rendered) | 1 |
+| Resources missing tags | 5 |
 | Tag filters applied | 1 |
 | AWS region | `us-east-1` |
 
@@ -185,7 +188,10 @@ Observed output:
 | `AWS::EC2::VPC` | `aws_vpc` | `id` | `aws_vpc.tf` | 1 |
 | `AWS::EKS::Cluster` | `aws_eks_cluster` | `name` | `aws_eks_cluster.tf` | 1 |
 | `AWS::IAM::Role` | `aws_iam_role` | `name` | `aws_iam_role.tf` | 1 |
+| `AWS::Lambda::Function` | `aws_lambda_function` | `function_name` | `aws_lambda_function.tf` | 1 |
 | `AWS::S3::Bucket` | `aws_s3_bucket` | `bucket` | `aws_s3_bucket.tf` | 1 |
+| `AWS::SNS::Topic` | `aws_sns_topic` | `arn` | `aws_sns_topic.tf` | 1 |
+| `AWS::SQS::Queue` | `aws_sqs_queue` | `url` | `aws_sqs_queue.tf` | 1 |
 
 ## Unsupported Resource Types
 
@@ -193,9 +199,7 @@ The following AWS Config resource types are outside the `ac2ot` allowlist and ar
 
 | AWS Config Type | Count |
 | --- | ---: |
-| `AWS::Lambda::Function` | 1 |
 | `AWS::RDS::DBInstance` | 1 |
-| `AWS::SQS::Queue` | 1 |
 
 ## Next Steps
 
