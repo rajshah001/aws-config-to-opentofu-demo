@@ -12,6 +12,10 @@ from ac2ot.allowlist import SAFE_CONFIG_KEYS
 
 SCHEMA_VERSION = "1.0"
 
+# A retained configuration value: a scalar, or a list of strings projected from
+# a list of objects (for example security group IDs).
+ConfigValue = str | bool | int | tuple[str, ...]
+
 
 @dataclass(frozen=True, slots=True)
 class DiscoveredResource:
@@ -24,7 +28,7 @@ class DiscoveredResource:
     availability_zone: str | None = None
     has_tags: bool = False
     tag_count: int = 0
-    configuration: Mapping[str, str] = field(default_factory=dict)
+    configuration: Mapping[str, ConfigValue] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not isinstance(self.configuration, dict):
@@ -179,6 +183,34 @@ def _clean_optional_str(value: Any) -> str | None:
     return None
 
 
+def _resolve_config_path(config_obj: Mapping[str, Any], path: str) -> Any:
+    """Resolve a dotted configuration path; a ``key[]`` segment projects a list of objects."""
+    if path in config_obj:
+        # Already normalized: a reloaded discovery.json keeps projected paths as verbatim keys.
+        return config_obj[path]
+    nodes: list[Any] = [config_obj]
+    projected = False
+    for segment in path.split("."):
+        key = segment.removesuffix("[]")
+        # A malformed element becomes None so a projected list is never partially kept.
+        nodes = [node.get(key) if isinstance(node, Mapping) else None for node in nodes]
+        if key != segment:
+            projected = True
+            nodes = [item for node in nodes if isinstance(node, list) for item in node]
+    return nodes if projected else (nodes[0] if nodes else None)
+
+
+def _clean_config_value(value: Any) -> ConfigValue | None:
+    """Keep a non-empty string, boolean, integer, or list of strings; drop everything else."""
+    if isinstance(value, str):
+        return _clean_optional_str(value)
+    if isinstance(value, (bool, int)):
+        return value
+    if isinstance(value, list) and all(isinstance(item, str) and item.strip() for item in value):
+        return tuple(item.strip() for item in value) or None
+    return None
+
+
 def normalize_config_item(
     raw_item: Mapping[str, Any],
 ) -> tuple[DiscoveredResource, dict[str, str]]:
@@ -211,13 +243,13 @@ def normalize_config_item(
             has_tags = False
             tag_count = 0
 
-    safe_config: dict[str, str] = {}
+    safe_config: dict[str, ConfigValue] = {}
     config_obj = _parse_json_maybe(raw_item.get("configuration"))
     if isinstance(config_obj, Mapping):
-        for key in sorted(SAFE_CONFIG_KEYS):
-            val = _clean_optional_str(config_obj.get(key))
+        for path in sorted(SAFE_CONFIG_KEYS):
+            val = _clean_config_value(_resolve_config_path(config_obj, path))
             if val is not None:
-                safe_config[key] = val
+                safe_config[path] = val
 
     resource = DiscoveredResource(
         resource_type=resource_type,

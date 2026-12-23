@@ -11,6 +11,10 @@ from types import MappingProxyType
 class ResourceSpec:
     """Allowlist mapping entry from an AWS Config resource type to OpenTofu.
 
+    Discovery paths address ``resourceId``, ``resourceName``, ``availabilityZone``,
+    ``configuration.<key>``, or ``configuration.<listKey>[].<key>`` to project one
+    string field out of a list of objects.
+
     Attributes:
         config_type: AWS Config resource type (e.g. ``AWS::S3::Bucket``).
         tf_resource: OpenTofu AWS provider resource type (e.g. ``aws_s3_bucket``).
@@ -96,6 +100,24 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         import_id_sources=("resourceName", "configuration.name", "resourceId"),
         identity_fields=(("name", ("resourceName", "configuration.name", "resourceId")),),
     ),
+    ResourceSpec(
+        config_type="AWS::RDS::DBCluster",
+        tf_resource="aws_rds_cluster",
+        id_attribute="cluster_identifier",
+        import_id_sources=("configuration.dbclusterIdentifier", "resourceName", "resourceId"),
+        identity_fields=(
+            ("engine", ("configuration.engine",)),
+            ("engine_version", ("configuration.engineVersion",)),
+            ("master_username", ("configuration.masterUsername",)),
+            ("db_subnet_group_name", ("configuration.dbsubnetGroup",)),
+            ("vpc_security_group_ids", ("configuration.vpcSecurityGroups[].vpcSecurityGroupId",)),
+            ("storage_encrypted", ("configuration.storageEncrypted",)),
+            ("kms_key_id", ("configuration.kmsKeyId",)),
+            ("backup_retention_period", ("configuration.backupRetentionPeriod",)),
+            ("deletion_protection", ("configuration.deletionProtection",)),
+            ("publicly_accessible", ("configuration.publiclyAccessible",)),
+        ),
+    ),
 )
 
 ALLOWLIST: Mapping[str, ResourceSpec] = MappingProxyType(
@@ -119,7 +141,8 @@ def _collect_safe_config_keys() -> frozenset[str]:
     return frozenset(keys)
 
 
-# Only these scalar configuration keys are retained from AWS Config items.
+# Only these configuration fields are retained from AWS Config items: scalar values,
+# or a list of strings for ``<listKey>[].<key>`` projections.
 # Raw tags and arbitrary configuration blobs are intentionally discarded.
 SAFE_CONFIG_KEYS: frozenset[str] = _collect_safe_config_keys()
 

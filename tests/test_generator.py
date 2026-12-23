@@ -2,14 +2,23 @@
 
 from __future__ import annotations
 
+import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from ac2ot.allowlist import ALLOWLIST
-from ac2ot.discovery import DiscoveredResource, DiscoveryDocument, load_discovery
+from ac2ot.discovery import (
+    DiscoveredResource,
+    DiscoveryDocument,
+    dump_discovery,
+    load_discovery,
+    normalize_config_item,
+)
 from ac2ot.generator import (
     assign_hcl_labels,
     generate_imports,
@@ -133,6 +142,19 @@ def test_hcl_quote_escapes_special_sequences() -> None:
             "core-eks",
             '  name = "core-eks"',
         ),
+        (
+            "AWS::RDS::DBCluster",
+            DiscoveredResource(
+                resource_type="AWS::RDS::DBCluster",
+                resource_id="cluster-0A1B2C3D4E5F6G7H8I",
+                configuration={
+                    "dbclusterIdentifier": "example-aurora-core",
+                    "engine": "aurora-postgresql",
+                },
+            ),
+            "example-aurora-core",
+            '  engine = "aurora-postgresql"',
+        ),
     ],
 )
 def test_render_tf_file_all_supported_types(
@@ -158,6 +180,104 @@ def test_iam_role_imports_by_role_name_never_aroa_id() -> None:
     rendered = render_tf_file(spec, [role])
     assert 'id = "platform-readonly"' in rendered
     assert "AROAEXAMPLE9999999999" not in rendered
+
+
+def _rendered_attrs(rendered: str) -> dict[str, str]:
+    """Map each ``key = literal`` line of the single rendered resource block to its literal."""
+    body = rendered.split('resource "', 1)[1].split("\n", 1)[1]
+    return dict(re.findall(r"^  (\w+) += (.+)$", body, re.M))
+
+
+def _render_db_cluster(configuration: dict[str, Any], **item_fields: Any) -> str:
+    """Render HCL for one ``AWS::RDS::DBCluster`` item carrying ``configuration``."""
+    resource, _ = normalize_config_item(
+        {
+            "resourceType": "AWS::RDS::DBCluster",
+            "resourceId": "example-aurora-core",
+            "resourceName": "example-aurora-core",
+            "configuration": json.dumps(configuration),
+            **item_fields,
+        }
+    )
+    return render_tf_file(ALLOWLIST["AWS::RDS::DBCluster"], [resource])
+
+
+def test_rds_db_cluster_omits_replication_source_identifier() -> None:
+    rendered = _render_db_cluster(
+        {
+            "dbclusterIdentifier": "example-aurora-replica",
+            "replicationSourceIdentifier": "arn:aws:rds:us-east-1:111122223333:cluster:canary",
+        }
+    )
+
+    assert 'id = "example-aurora-replica"' in rendered
+    assert _rendered_attrs(rendered) == {}
+    assert "canary" not in rendered
+
+
+@pytest.mark.parametrize(
+    ("config_key", "falsy_value", "hcl_attr", "expected_literal"),
+    [
+        ("backupRetentionPeriod", 0, "backup_retention_period", "0"),
+        ("deletionProtection", False, "deletion_protection", "false"),
+    ],
+)
+def test_rds_db_cluster_keeps_falsy_recorded_values(
+    config_key: str,
+    falsy_value: int | bool,
+    hcl_attr: str,
+    expected_literal: str,
+) -> None:
+    assert _rendered_attrs(_render_db_cluster({config_key: falsy_value})) == {
+        hcl_attr: expected_literal
+    }
+
+
+@pytest.mark.parametrize(
+    "vpc_security_groups",
+    [
+        [],
+        [{"vpcSecurityGroupId": "sg-0001", "status": "active"}, {"status": "removing"}],
+        [{"vpcSecurityGroupId": "sg-0001", "status": "active"}, "sg-0002"],
+    ],
+)
+def test_rds_db_cluster_omits_incomplete_security_group_lists(
+    vpc_security_groups: list[Any],
+) -> None:
+    # An empty or partial list would plan detaching live security groups, so it stays unset.
+    attrs = _rendered_attrs(
+        _render_db_cluster(
+            {"engine": "aurora-postgresql", "vpcSecurityGroups": vpc_security_groups}
+        )
+    )
+
+    assert attrs == {"engine": '"aurora-postgresql"'}
+
+
+@pytest.mark.parametrize(
+    ("configuration", "item_fields", "expected_import_id"),
+    [
+        (
+            {"dbclusterIdentifier": "aurora-prod"},
+            {"resourceName": "arn:aws:rds:us-east-1:111122223333:cluster:aurora-prod"},
+            "aurora-prod",
+        ),
+        ({}, {"resourceName": "aurora-prod"}, "aurora-prod"),
+        ({}, {"resourceName": None}, "cluster-0A1B2C3D4E5F6G7H8I"),
+    ],
+)
+def test_rds_db_cluster_import_id_prefers_cluster_identifier(
+    configuration: dict[str, Any],
+    item_fields: dict[str, Any],
+    expected_import_id: str,
+) -> None:
+    rendered = _render_db_cluster(
+        configuration,
+        resourceId="cluster-0A1B2C3D4E5F6G7H8I",
+        **item_fields,
+    )
+
+    assert f'  id = "{expected_import_id}"' in rendered
 
 
 def test_duplicate_sanitized_names_get_stable_collision_suffixes() -> None:
@@ -195,12 +315,13 @@ def test_unsupported_types_are_never_rendered_to_tf(
         "aws_eks_cluster.tf",
         "aws_iam_role.tf",
         "aws_instance.tf",
+        "aws_rds_cluster.tf",
         "aws_s3_bucket.tf",
         "aws_security_group.tf",
         "aws_subnet.tf",
         "aws_vpc.tf",
     ]
-    assert result.supported_count == 9
+    assert result.supported_count == 10
     assert result.unsupported_count == 3
     assert result.unsupported_types == (
         "AWS::Lambda::Function",
@@ -212,6 +333,40 @@ def test_unsupported_types_are_never_rendered_to_tf(
     assert "example-analytics-db" not in all_tf_text
     assert "example-billing-sync" not in all_tf_text
     assert "example-dead-letter-queue" not in all_tf_text
+
+
+def test_fixture_rds_db_cluster_renders_expected_hcl_without_sensitive_values(
+    fixture_discovery_path: Path,
+    tmp_path: Path,
+) -> None:
+    doc = load_discovery(fixture_discovery_path)
+    generate_imports(doc, tmp_path)
+
+    expected_tf = fixture_discovery_path.parent / "aws_rds_cluster.expected.tf"
+    assert (tmp_path / "aws_rds_cluster.tf").read_bytes() == expected_tf.read_bytes()
+
+    all_output = "\n".join(p.read_text(encoding="utf-8") for p in tmp_path.iterdir())
+    assert "canary-dbcluster" not in all_output
+
+
+def test_generated_output_is_identical_after_a_discovery_json_round_trip(
+    fixture_discovery_path: Path,
+    tmp_path: Path,
+) -> None:
+    # discover writes normalized configuration; generate must read it back losslessly.
+    doc = load_discovery(fixture_discovery_path)
+    redumped = tmp_path / "roundtrip" / "discovery.json"
+    dump_discovery(doc, redumped)
+
+    direct = tmp_path / "direct"
+    from_roundtrip = tmp_path / "from_roundtrip"
+    generate_imports(doc, direct)
+    generate_imports(load_discovery(redumped), from_roundtrip)
+
+    direct_files = sorted(p.name for p in direct.iterdir())
+    assert direct_files == sorted(p.name for p in from_roundtrip.iterdir())
+    for name in direct_files:
+        assert (direct / name).read_bytes() == (from_roundtrip / name).read_bytes(), name
 
 
 def test_only_unsupported_types_writes_zero_tf_files_and_report(tmp_path: Path) -> None:

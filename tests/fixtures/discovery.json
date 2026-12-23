@@ -10,6 +10,7 @@
     "AWS::EKS::Cluster",
     "AWS::IAM::Role",
     "AWS::Lambda::Function",
+    "AWS::RDS::DBCluster",
     "AWS::RDS::DBInstance",
     "AWS::S3::Bucket",
     "AWS::SQS::Queue"
@@ -131,6 +132,36 @@
         "tags": {
           "team": "platform"
         }
+      }
+    },
+    {
+      "resourceType": "AWS::RDS::DBCluster",
+      "resourceId": "example-aurora-core",
+      "resourceName": "example-aurora-core",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {
+        "dbclusterIdentifier": "example-aurora-core",
+        "engine": "aurora-postgresql",
+        "engineVersion": "16.6",
+        "masterUsername": "example_app_admin",
+        "dbsubnetGroup": "example-db-subnets",
+        "databaseName": "example_app",
+        "storageEncrypted": true,
+        "kmsKeyId": "arn:aws:kms:us-east-1:111122223333:key/0a1b2c3d-4e5f-6071-8234-5a6b7c8d9e0f",
+        "backupRetentionPeriod": 7,
+        "deletionProtection": true,
+        "publiclyAccessible": false,
+        "vpcSecurityGroups": [
+          {"vpcSecurityGroupId": "sg-0a1b2c3d4e5f00002", "status": "active"},
+          {"vpcSecurityGroupId": "sg-0a1b2c3d4e5f00003", "status": "active"}
+        ],
+        "readReplicaIdentifiers": ["canary-dbcluster-read-replica-01"],
+        "pendingModifiedValues": {"masterUserPassword": "canary-dbcluster-master-password-001"},
+        "tags": [
+          {"key": "team", "value": "platform"},
+          {"key": "cost-center", "value": "canary-raw-tag-value-001"}
+        ]
       }
     },
     {

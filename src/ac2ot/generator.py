@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ac2ot.allowlist import ALLOWLIST, ResourceSpec, lookup_spec
-from ac2ot.discovery import DiscoveredResource, DiscoveryDocument
+from ac2ot.discovery import ConfigValue, DiscoveredResource, DiscoveryDocument
 from ac2ot.report import render_report
 
 _NON_IDENT_RE = re.compile(r"[^a-z0-9]+")
@@ -64,7 +64,18 @@ def hcl_quote(value: str) -> str:
     return f'"{escaped}"'
 
 
-def resolve_field(resource: DiscoveredResource, path: str) -> str | None:
+def hcl_literal(value: ConfigValue) -> str:
+    """Encode a retained configuration value as a native HCL literal."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(hcl_quote(item) for item in value) + "]"
+    return hcl_quote(value)
+
+
+def resolve_field(resource: DiscoveredResource, path: str) -> ConfigValue | None:
     """Resolve a dotted discovery path on ``DiscoveredResource``."""
     if path == "resourceId":
         return resource.resource_id or None
@@ -75,7 +86,8 @@ def resolve_field(resource: DiscoveredResource, path: str) -> str | None:
     if path.startswith("configuration."):
         key = path.removeprefix("configuration.")
         val = resource.configuration.get(key)
-        return val if val else None
+        # ``False`` and ``0`` are recorded values; only empty strings and lists are absent.
+        return val if val or isinstance(val, (bool, int)) else None
     return None
 
 
@@ -83,7 +95,7 @@ def resolve_import_id(resource: DiscoveredResource, spec: ResourceSpec) -> str:
     """Determine the OpenTofu ``import { id = ... }`` value for a resource."""
     for path in spec.import_id_sources:
         val = resolve_field(resource, path)
-        if val:
+        if isinstance(val, str):
             return val
     return resource.resource_id
 
@@ -91,13 +103,13 @@ def resolve_import_id(resource: DiscoveredResource, spec: ResourceSpec) -> str:
 def resolve_identity_attrs(
     resource: DiscoveredResource,
     spec: ResourceSpec,
-) -> list[tuple[str, str]]:
+) -> list[tuple[str, ConfigValue]]:
     """Resolve non-empty HCL identity attributes for a skeleton resource block."""
-    attrs: list[tuple[str, str]] = []
+    attrs: list[tuple[str, ConfigValue]] = []
     for hcl_attr, candidate_paths in spec.identity_fields:
         for path in candidate_paths:
             val = resolve_field(resource, path)
-            if val:
+            if val is not None:
                 attrs.append((hcl_attr, val))
                 break
     return attrs
@@ -149,7 +161,7 @@ def render_resource_pair(
     spec: ResourceSpec,
     label: str,
     import_id: str,
-    identity_attrs: Sequence[tuple[str, str]],
+    identity_attrs: Sequence[tuple[str, ConfigValue]],
 ) -> str:
     """Render one ``import {}`` block and its matching skeleton ``resource`` block.
 
@@ -167,7 +179,7 @@ def render_resource_pair(
     if identity_attrs:
         max_key_len = max(len(key) for key, _ in identity_attrs)
         for key, value in identity_attrs:
-            lines.append(f"  {key:<{max_key_len}} = {hcl_quote(value)}")
+            lines.append(f"  {key:<{max_key_len}} = {hcl_literal(value)}")
     else:
         lines.append("  # Identity attributes not present in snapshot; fill via tofu plan.")
 
