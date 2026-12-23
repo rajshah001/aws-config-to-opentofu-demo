@@ -96,6 +96,19 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         import_id_sources=("resourceName", "configuration.name", "resourceId"),
         identity_fields=(("name", ("resourceName", "configuration.name", "resourceId")),),
     ),
+    # No evaluation_periods/period/threshold: Config reports them as numbers, and only
+    # string-valued configuration properties are rendered.
+    ResourceSpec(
+        config_type="AWS::CloudWatch::Alarm",
+        tf_resource="aws_cloudwatch_metric_alarm",
+        id_attribute="alarm_name",
+        import_id_sources=("resourceName", "configuration.alarmName"),
+        identity_fields=(
+            ("alarm_name", ("resourceName", "configuration.alarmName")),
+            ("namespace", ("configuration.namespace",)),
+            ("metric_name", ("configuration.metricName",)),
+        ),
+    ),
 )
 
 ALLOWLIST: Mapping[str, ResourceSpec] = MappingProxyType(
