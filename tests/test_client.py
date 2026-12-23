@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import botocore.session
 import pytest
@@ -12,7 +13,13 @@ from botocore.stub import Stubber
 
 from ac2ot.allowlist import SUPPORTED_CONFIG_TYPES
 from ac2ot.client import BATCH_GET_LIMIT, ConfigDiscoveryClient, DiscoveryError
-from ac2ot.discovery import dump_discovery, parse_resource_types, parse_tag_filters
+from ac2ot.discovery import (
+    dump_discovery,
+    load_discovery,
+    normalize_config_item,
+    parse_resource_types,
+    parse_tag_filters,
+)
 
 
 def _make_stubbed_config_client(region: str = "us-east-1") -> tuple[Any, Stubber]:
@@ -368,6 +375,130 @@ def test_missing_tags_preserved_when_no_tag_filter_given() -> None:
     assert len(doc.resources) == 1
     assert doc.resources[0].has_tags is False
     assert doc.resources[0].tag_count == 0
+
+
+_POLICY_DOCUMENT = (
+    '{\n  "Version": "2012-10-17",\n  "Statement": [ {"Effect": "Allow", "Action": "s3:GetObject",'
+    ' "Resource": "*"} ]\n}\n'
+)
+_SUPERSEDED_DOCUMENT = '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"*"}]}'
+
+
+def _raw_iam_policy_configuration(policy_version_list: list[dict[str, Any]]) -> str:
+    """Serialize an ``AWS::IAM::Policy`` configuration the way AWS Config returns it."""
+    return json.dumps(
+        {
+            "policyName": "example-platform-readonly",
+            "policyId": "ANPAEXAMPLE0000000001",
+            "arn": "arn:aws:iam::123456789012:policy/example-platform-readonly",
+            "path": "/",
+            "defaultVersionId": "v2",
+            "attachmentCount": 1,
+            "isAttachable": True,
+            "description": "Read-only inventory access for the platform team",
+            "tags": [
+                {"key": "team", "value": "platform"},
+                {"key": "cost-center", "value": "canary-policy-tag-value-001"},
+            ],
+            "policyVersionList": policy_version_list,
+        }
+    )
+
+
+def test_iam_policy_document_survives_discover_and_snapshot_round_trip(tmp_path: Path) -> None:
+    raw_client, stubber = _make_stubbed_config_client()
+    key = {"resourceType": "AWS::IAM::Policy", "resourceId": "ANPAEXAMPLE0000000001"}
+    stubber.add_response(
+        "list_discovered_resources",
+        {"resourceIdentifiers": [key]},
+        {"resourceType": "AWS::IAM::Policy", "limit": 100},
+    )
+    stubber.add_response(
+        "batch_get_resource_config",
+        {
+            "baseConfigurationItems": [
+                {
+                    **key,
+                    "resourceName": "example-platform-readonly",
+                    "awsRegion": "global",
+                    "configuration": _raw_iam_policy_configuration(
+                        [
+                            {
+                                "document": quote(_SUPERSEDED_DOCUMENT),
+                                "versionId": "v1",
+                                "isDefaultVersion": False,
+                            },
+                            {
+                                "document": quote(_POLICY_DOCUMENT),
+                                "versionId": "v2",
+                                "isDefaultVersion": True,
+                            },
+                        ]
+                    ),
+                }
+            ]
+        },
+        {"resourceKeys": [key]},
+    )
+
+    with stubber:
+        doc = ConfigDiscoveryClient(client=raw_client).discover(resource_types=["AWS::IAM::Policy"])
+        stubber.assert_no_pending_responses()
+
+    expected_configuration = {
+        "policyName": "example-platform-readonly",
+        "path": "/",
+        "description": "Read-only inventory access for the platform team",
+        "policyVersion.document": _POLICY_DOCUMENT,
+    }
+    policy = doc.resources[0]
+    assert policy.configuration == expected_configuration
+    assert policy.has_tags is True
+    assert policy.tag_count == 2
+
+    snapshot = tmp_path / "discovery.json"
+    dump_discovery(doc, snapshot)
+    assert "canary-policy-tag-value-001" not in snapshot.read_text(encoding="utf-8")
+    assert load_discovery(snapshot).resources[0].configuration == expected_configuration
+
+
+@pytest.mark.parametrize(
+    ("policy_version_list", "expected_document"),
+    [
+        # AWS Config records each policy version's document URL-encoded.
+        pytest.param(
+            [
+                {"document": quote(_SUPERSEDED_DOCUMENT), "isDefaultVersion": False},
+                {"document": quote(_POLICY_DOCUMENT), "isDefaultVersion": True},
+            ],
+            _POLICY_DOCUMENT,
+            id="url-encoded-default-version-is-decoded",
+        ),
+        pytest.param(
+            [{"document": _POLICY_DOCUMENT, "isDefaultVersion": True}],
+            _POLICY_DOCUMENT,
+            id="plain-json-document-is-never-trimmed",
+        ),
+        pytest.param(
+            [{"document": quote(_SUPERSEDED_DOCUMENT), "versionId": "v1"}],
+            None,
+            id="no-default-version",
+        ),
+        pytest.param([{"document": "  ", "isDefaultVersion": True}], None, id="blank-document"),
+        pytest.param([], None, id="no-versions"),
+    ],
+)
+def test_normalize_config_item_retains_default_iam_policy_document(
+    policy_version_list: list[dict[str, Any]],
+    expected_document: str | None,
+) -> None:
+    raw_item = {
+        "resourceType": "AWS::IAM::Policy",
+        "resourceId": "ANPAEXAMPLE0000000001",
+        "configuration": json.dumps({"policyVersionList": policy_version_list}),
+    }
+    resource, _ = normalize_config_item(raw_item)
+    assert resource.configuration.get("policyVersion.document") == expected_document
 
 
 def test_empty_discovery_skips_batch_get_and_defaults_to_allowlist() -> None:

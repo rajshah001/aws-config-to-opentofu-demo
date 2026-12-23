@@ -8,6 +8,7 @@
     "AWS::EC2::Subnet",
     "AWS::EC2::VPC",
     "AWS::EKS::Cluster",
+    "AWS::IAM::Policy",
     "AWS::IAM::Role",
     "AWS::Lambda::Function",
     "AWS::RDS::DBInstance",
@@ -107,6 +108,41 @@
         "roleName": "example-eks-node-role",
         "tags": [
           {"key": "team", "value": "platform"}
+        ]
+      }
+    },
+    {
+      "resourceType": "AWS::IAM::Policy",
+      "resourceId": "ANPAEXAMPLE0000000001",
+      "resourceName": "example-platform-readonly",
+      "awsRegion": "global",
+      "availabilityZone": null,
+      "configuration": {
+        "policyName": "example-platform-readonly",
+        "policyId": "ANPAEXAMPLE0000000001",
+        "arn": "arn:aws:iam::123456789012:policy/example-platform-readonly",
+        "path": "/",
+        "defaultVersionId": "v2",
+        "attachmentCount": 1,
+        "isAttachable": true,
+        "description": "Read-only inventory access for the platform team",
+        "tags": [
+          {"key": "team", "value": "platform"},
+          {"key": "cost-center", "value": "canary-iam-policy-tag-value-001"}
+        ],
+        "policyVersionList": [
+          {
+            "document": "%7B%22Version%22%3A%222012-10-17%22%2C%22Statement%22%3A%5B%7B%22Sid%22%3A%22FullAccess%22%2C%22Effect%22%3A%22Allow%22%2C%22Action%22%3A%22%2A%22%2C%22Resource%22%3A%22%2A%22%7D%5D%7D",
+            "versionId": "v1",
+            "isDefaultVersion": false,
+            "createDate": "2026-01-15T09:30:00.000Z"
+          },
+          {
+            "document": "%7B%22Version%22%3A%222012-10-17%22%2C%22Statement%22%3A%5B%7B%22Sid%22%3A%22ReadOnlyInventory%22%2C%22Effect%22%3A%22Allow%22%2C%22Action%22%3A%5B%22ec2%3ADescribeInstances%22%2C%22iam%3AListRoles%22%2C%22s3%3AListAllMyBuckets%22%5D%2C%22Resource%22%3A%22%2A%22%7D%5D%7D",
+            "versionId": "v2",
+            "isDefaultVersion": true,
+            "createDate": "2026-03-02T11:45:00.000Z"
+          }
         ]
       }
     },

@@ -7,8 +7,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
-from ac2ot.allowlist import SAFE_CONFIG_KEYS
+from ac2ot.allowlist import POLICY_DOCUMENT_KEY, SAFE_CONFIG_KEYS
 
 SCHEMA_VERSION = "1.0"
 
@@ -179,6 +180,32 @@ def _clean_optional_str(value: Any) -> str | None:
     return None
 
 
+def _default_policy_document(config_obj: Mapping[str, Any]) -> str | None:
+    """Return the default policy version's document from an ``AWS::IAM::Policy`` item.
+
+    AWS Config lists every policy version with its document URL-encoded, so only that
+    encoding is undone: the document is never trimmed or re-serialized. Snapshots that
+    ac2ot already normalized carry the decoded document under ``POLICY_DOCUMENT_KEY``.
+    """
+    versions = config_obj.get("policyVersionList")
+    if isinstance(versions, list):
+        document = next(
+            (
+                version.get("document")
+                for version in versions
+                if isinstance(version, Mapping) and version.get("isDefaultVersion") is True
+            ),
+            None,
+        )
+    else:
+        document = config_obj.get(POLICY_DOCUMENT_KEY)
+    if not isinstance(document, str) or not document.strip():
+        return None
+    if document.lstrip().startswith(("%7B", "%7b")):
+        return unquote(document)
+    return document
+
+
 def normalize_config_item(
     raw_item: Mapping[str, Any],
 ) -> tuple[DiscoveredResource, dict[str, str]]:
@@ -218,6 +245,10 @@ def normalize_config_item(
             val = _clean_optional_str(config_obj.get(key))
             if val is not None:
                 safe_config[key] = val
+        # Takes precedence over the trimmed value a reloaded snapshot may have set above.
+        policy_document = _default_policy_document(config_obj)
+        if policy_document is not None:
+            safe_config[POLICY_DOCUMENT_KEY] = policy_document
 
     resource = DiscoveredResource(
         resource_type=resource_type,

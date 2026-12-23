@@ -28,6 +28,9 @@ class ResourceSpec:
     identity_fields: tuple[tuple[str, tuple[str, ...]], ...]
 
 
+# Snapshot key carrying the default policy version's document for AWS::IAM::Policy.
+POLICY_DOCUMENT_KEY = "policyVersion.document"
+
 _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
     ResourceSpec(
         config_type="AWS::EC2::Instance",
@@ -95,6 +98,18 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         id_attribute="name",
         import_id_sources=("resourceName", "configuration.name", "resourceId"),
         identity_fields=(("name", ("resourceName", "configuration.name", "resourceId")),),
+    ),
+    ResourceSpec(
+        config_type="AWS::IAM::Policy",
+        tf_resource="aws_iam_policy",
+        id_attribute="name",
+        import_id_sources=("configuration.policyName", "resourceName", "resourceId"),
+        identity_fields=(
+            ("name", ("configuration.policyName", "resourceName", "resourceId")),
+            ("policy", (f"configuration.{POLICY_DOCUMENT_KEY}",)),
+            ("description", ("configuration.description",)),
+            ("path", ("configuration.path",)),
+        ),
     ),
 )
 
