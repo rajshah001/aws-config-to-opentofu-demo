@@ -20,11 +20,12 @@ EXPECTED_MAPPINGS = [
     ("AWS::IAM::Role", "aws_iam_role", "name"),
     ("AWS::DynamoDB::Table", "aws_dynamodb_table", "name"),
     ("AWS::EKS::Cluster", "aws_eks_cluster", "name"),
+    ("AWS::Logs::LogGroup", "aws_cloudwatch_log_group", "name"),
 ]
 
 
-def test_allowlist_contains_exact_eight_supported_types() -> None:
-    assert len(ALLOWLIST) == 8
+def test_allowlist_contains_exact_nine_supported_types() -> None:
+    assert len(ALLOWLIST) == 9
     assert set(ALLOWLIST.keys()) == {row[0] for row in EXPECTED_MAPPINGS}
 
 
@@ -43,6 +44,16 @@ def test_allowlist_mapping_entry(
     assert len(spec.identity_fields) >= 1
 
 
+def test_log_group_entry_imports_by_resource_id_with_string_identity_fields() -> None:
+    spec = lookup_spec("AWS::Logs::LogGroup")
+    assert spec is not None
+    assert spec.import_id_sources == ("resourceId",)
+    assert spec.identity_fields == (
+        ("name", ("configuration.logGroupName",)),
+        ("kms_key_id", ("configuration.kmsKeyId",)),
+    )
+
+
 @pytest.mark.parametrize(
     "unsupported_type",
     [
@@ -51,6 +62,8 @@ def test_allowlist_mapping_entry(
         "AWS::SQS::Queue",
         "AWS::KMS::Key",
         "AWS::SNS::Topic",
+        "AWS::Logs::Destination",
+        "AWS::Logs::ResourcePolicy",
         "",
     ],
 )

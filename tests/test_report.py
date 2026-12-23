@@ -69,6 +69,26 @@ def test_report_handles_all_supported_resources() -> None:
     assert "| Resources missing tags | 0 |" in markdown
 
 
+def test_report_lists_log_group_as_supported() -> None:
+    doc = DiscoveryDocument(
+        resources=(
+            DiscoveredResource(
+                resource_type="AWS::Logs::LogGroup",
+                resource_id="/aws/lambda/example-billing-sync",
+                has_tags=True,
+                tag_count=1,
+            ),
+        )
+    )
+    markdown = render_report(doc)
+    assert (
+        "| `AWS::Logs::LogGroup` | `aws_cloudwatch_log_group` | `name` "
+        "| `aws_cloudwatch_log_group.tf` | 1 |" in markdown
+    )
+    assert "| Supported resources (rendered) | 1 |" in markdown
+    assert "## Unsupported Resource Types\n\n_None._" in markdown
+
+
 def test_report_handles_empty_discovery() -> None:
     doc = DiscoveryDocument(resources=())
     markdown = render_report(doc)
