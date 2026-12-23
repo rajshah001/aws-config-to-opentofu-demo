@@ -20,12 +20,20 @@ EXPECTED_MAPPINGS = [
     ("AWS::IAM::Role", "aws_iam_role", "name"),
     ("AWS::DynamoDB::Table", "aws_dynamodb_table", "name"),
     ("AWS::EKS::Cluster", "aws_eks_cluster", "name"),
+    ("AWS::IAM::Policy", "aws_iam_policy", "name"),
 ]
 
 
-def test_allowlist_contains_exact_eight_supported_types() -> None:
-    assert len(ALLOWLIST) == 8
+def test_allowlist_contains_exact_nine_supported_types() -> None:
+    assert len(ALLOWLIST) == 9
     assert set(ALLOWLIST.keys()) == {row[0] for row in EXPECTED_MAPPINGS}
+
+
+def test_iam_policy_is_allowed_and_maps_to_aws_iam_policy() -> None:
+    spec = lookup_spec("AWS::IAM::Policy")
+    assert spec is not None
+    assert spec.tf_resource == "aws_iam_policy"
+    assert spec.import_id_sources == ("configuration.policyName", "resourceName", "resourceId")
 
 
 @pytest.mark.parametrize(("config_type", "tf_resource", "id_attribute"), EXPECTED_MAPPINGS)
@@ -73,3 +81,5 @@ def test_safe_config_keys_never_include_raw_tags() -> None:
     assert "cidrBlock" in SAFE_CONFIG_KEYS
     assert "vpcId" in SAFE_CONFIG_KEYS
     assert "roleName" in SAFE_CONFIG_KEYS
+    assert "policyName" in SAFE_CONFIG_KEYS
+    assert "policyVersion.document" in SAFE_CONFIG_KEYS
