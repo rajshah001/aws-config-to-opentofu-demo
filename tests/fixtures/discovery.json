@@ -2,6 +2,7 @@
   "schemaVersion": "1.0",
   "region": "us-east-1",
   "requestedTypes": [
+    "AWS::CloudWatch::Alarm",
     "AWS::DynamoDB::Table",
     "AWS::EC2::Instance",
     "AWS::EC2::SecurityGroup",
@@ -16,6 +17,22 @@
   ],
   "tagFilterCount": 1,
   "resources": [
+    {
+      "resourceType": "AWS::CloudWatch::Alarm",
+      "resourceId": "arn:aws:cloudwatch:us-east-1:123456789012:alarm:example-api-cpu-high",
+      "resourceName": "example-api-cpu-high",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "tags": [
+        {"key": "team", "value": "platform"},
+        {"key": "owner-email", "value": "canary-alarm-tag@example.invalid"}
+      ],
+      "configuration": {
+        "alarmName": "example-api-cpu-high",
+        "namespace": "AWS/EC2",
+        "metricName": "CPUUtilization"
+      }
+    },
     {
       "resourceType": "AWS::EC2::VPC",
       "resourceId": "vpc-0a1b2c3d4e5f00001",
