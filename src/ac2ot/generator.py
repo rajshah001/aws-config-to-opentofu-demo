@@ -88,18 +88,21 @@ def resolve_import_id(resource: DiscoveredResource, spec: ResourceSpec) -> str:
     return resource.resource_id
 
 
-def resolve_identity_attrs(
+def resolve_skeleton_attrs(
     resource: DiscoveredResource,
     spec: ResourceSpec,
 ) -> list[tuple[str, str]]:
-    """Resolve non-empty HCL identity attributes for a skeleton resource block."""
+    """Resolve skeleton resource block attributes as ``(attribute, hcl_literal)`` pairs."""
     attrs: list[tuple[str, str]] = []
     for hcl_attr, candidate_paths in spec.identity_fields:
         for path in candidate_paths:
             val = resolve_field(resource, path)
             if val:
-                attrs.append((hcl_attr, val))
+                attrs.append((hcl_attr, hcl_quote(val)))
                 break
+    for hcl_attr, path, match_value, literal in spec.literal_fields:
+        if resolve_field(resource, path) == match_value:
+            attrs.append((hcl_attr, literal))
     return attrs
 
 
@@ -149,10 +152,11 @@ def render_resource_pair(
     spec: ResourceSpec,
     label: str,
     import_id: str,
-    identity_attrs: Sequence[tuple[str, str]],
+    skeleton_attrs: Sequence[tuple[str, str]],
 ) -> str:
     """Render one ``import {}`` block and its matching skeleton ``resource`` block.
 
+    ``skeleton_attrs`` are ``(attribute, hcl_literal)`` pairs.
     Formatting follows ``tofu fmt`` canonical alignment rules.
     """
     lines: list[str] = [
@@ -164,10 +168,10 @@ def render_resource_pair(
         f'resource "{spec.tf_resource}" "{label}" {{',
     ]
 
-    if identity_attrs:
-        max_key_len = max(len(key) for key, _ in identity_attrs)
-        for key, value in identity_attrs:
-            lines.append(f"  {key:<{max_key_len}} = {hcl_quote(value)}")
+    if skeleton_attrs:
+        max_key_len = max(len(key) for key, _ in skeleton_attrs)
+        for key, value in skeleton_attrs:
+            lines.append(f"  {key:<{max_key_len}} = {value}")
     else:
         lines.append("  # Identity attributes not present in snapshot; fill via tofu plan.")
 
@@ -187,7 +191,7 @@ def render_tf_file(spec: ResourceSpec, resources: Sequence[DiscoveredResource]) 
             spec=spec,
             label=label,
             import_id=import_id,
-            identity_attrs=resolve_identity_attrs(resource, spec),
+            skeleton_attrs=resolve_skeleton_attrs(resource, spec),
         )
         for label, resource, import_id in labeled
     ]

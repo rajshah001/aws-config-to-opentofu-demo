@@ -12,7 +12,12 @@ from botocore.stub import Stubber
 
 from ac2ot.allowlist import SUPPORTED_CONFIG_TYPES
 from ac2ot.client import BATCH_GET_LIMIT, ConfigDiscoveryClient, DiscoveryError
-from ac2ot.discovery import dump_discovery, parse_resource_types, parse_tag_filters
+from ac2ot.discovery import (
+    dump_discovery,
+    load_discovery,
+    parse_resource_types,
+    parse_tag_filters,
+)
 
 
 def _make_stubbed_config_client(region: str = "us-east-1") -> tuple[Any, Stubber]:
@@ -368,6 +373,88 @@ def test_missing_tags_preserved_when_no_tag_filter_given() -> None:
     assert len(doc.resources) == 1
     assert doc.resources[0].has_tags is False
     assert doc.resources[0].tag_count == 0
+
+
+def test_discover_retains_events_rule_fields_and_strips_tags(tmp_path: Path) -> None:
+    raw_client, stubber = _make_stubbed_config_client()
+    rule_name = "example-nightly-maintenance"
+    rule_key = {"resourceType": "AWS::Events::Rule", "resourceId": rule_name}
+    event_pattern = (
+        '{"source":["aws.ec2"],"detail-type":["EC2 Instance State-change Notification"]}'
+    )
+    stubber.add_response(
+        "list_discovered_resources",
+        {"resourceIdentifiers": [rule_key]},
+        {"resourceType": "AWS::Events::Rule", "limit": 100},
+    )
+    stubber.add_response(
+        "batch_get_resource_config",
+        {
+            "baseConfigurationItems": [
+                {
+                    **rule_key,
+                    "resourceName": rule_name,
+                    "awsRegion": "us-east-1",
+                    # AWS Config delivers `configuration` as a JSON string, with the event
+                    # pattern nested inside it as a second JSON string.
+                    "configuration": json.dumps(
+                        {
+                            "name": rule_name,
+                            "arn": f"arn:aws:events:us-east-1:111122223333:rule/{rule_name}",
+                            "scheduleExpression": "cron(0 3 * * ? *)",
+                            "eventPattern": event_pattern,
+                            "state": "DISABLED",
+                            "description": "Example maintenance window",
+                            "eventBusName": "default",
+                            "roleArn": None,
+                            "targets": [
+                                {
+                                    "id": "Target0",
+                                    "arn": "arn:aws:lambda:us-east-1:111122223333:function:"
+                                    "canary-events-rule-target",
+                                }
+                            ],
+                            "tags": [
+                                {"key": "team", "value": "platform"},
+                                {"key": "cost-center", "value": "canary-events-rule-tag"},
+                            ],
+                        }
+                    ),
+                }
+            ]
+        },
+        {"resourceKeys": [rule_key]},
+    )
+
+    with stubber:
+        doc = ConfigDiscoveryClient(client=raw_client).discover(
+            resource_types=["AWS::Events::Rule"],
+            tag_filters={"team": "platform"},
+        )
+        stubber.assert_no_pending_responses()
+
+    (resource,) = doc.resources
+    assert resource.has_tags is True
+    assert resource.tag_count == 2
+    # Only the allowlisted fields survive; arn, eventBusName, roleArn, and targets are dropped.
+    assert resource.configuration == {
+        "name": "example-nightly-maintenance",
+        "scheduleExpression": "cron(0 3 * * ? *)",
+        "eventPattern": event_pattern,
+        "state": "DISABLED",
+        "description": "Example maintenance window",
+    }
+
+    out_file = tmp_path / "discovery.json"
+    dump_discovery(doc, out_file)
+    # Raw tag keys and values and the unmapped target never reach the snapshot.
+    written = out_file.read_text(encoding="utf-8")
+    assert "cost-center" not in written
+    assert "canary-events-rule" not in written
+    assert "platform" not in written
+    # The written snapshot must reload losslessly so generate can render the same rule.
+    (reloaded,) = load_discovery(out_file).resources
+    assert reloaded.configuration == resource.configuration
 
 
 def test_empty_discovery_skips_batch_get_and_defaults_to_allowlist() -> None:

@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from ac2ot.allowlist import ALLOWLIST
-from ac2ot.discovery import DiscoveredResource, DiscoveryDocument, load_discovery
+from ac2ot.discovery import (
+    DiscoveredResource,
+    DiscoveryDocument,
+    load_discovery,
+    normalize_config_item,
+)
 from ac2ot.generator import (
     assign_hcl_labels,
     generate_imports,
@@ -133,6 +140,23 @@ def test_hcl_quote_escapes_special_sequences() -> None:
             "core-eks",
             '  name = "core-eks"',
         ),
+        (
+            "AWS::Events::Rule",
+            DiscoveredResource(
+                resource_type="AWS::Events::Rule",
+                resource_id="example-ec2-state-changes",
+                resource_name="example-ec2-state-changes",
+                configuration={
+                    "name": "example-ec2-state-changes",
+                    "eventPattern": '{"source":["aws.ec2"]}',
+                    "description": "EC2 instance state changes",
+                },
+            ),
+            "example-ec2-state-changes",
+            '  name          = "example-ec2-state-changes"\n'
+            '  event_pattern = "{\\"source\\":[\\"aws.ec2\\"]}"\n'
+            '  description   = "EC2 instance state changes"',
+        ),
     ],
 )
 def test_render_tf_file_all_supported_types(
@@ -158,6 +182,106 @@ def test_iam_role_imports_by_role_name_never_aroa_id() -> None:
     rendered = render_tf_file(spec, [role])
     assert 'id = "platform-readonly"' in rendered
     assert "AROAEXAMPLE9999999999" not in rendered
+
+
+def _render_events_rule(configuration: dict[str, Any], **item_fields: Any) -> str:
+    """Render HCL for one ``AWS::Events::Rule`` item as AWS Config delivers it."""
+    resource, _ = normalize_config_item(
+        {
+            "resourceType": "AWS::Events::Rule",
+            "resourceId": "example-rule",
+            "configuration": json.dumps(configuration),
+            **item_fields,
+        }
+    )
+    return render_tf_file(ALLOWLIST["AWS::Events::Rule"], [resource])
+
+
+def _resource_body(rendered: str) -> str:
+    """Return the attribute lines inside the single rendered ``resource`` block."""
+    _, _, tail = rendered.partition('resource "aws_cloudwatch_event_rule" ')
+    return tail.split("\n", 1)[1].removesuffix("\n}\n")
+
+
+def test_events_rule_disables_skeleton_when_config_state_is_disabled() -> None:
+    assert _resource_body(_render_events_rule({"name": "example-rule", "state": "DISABLED"})) == (
+        '  name       = "example-rule"\n  is_enabled = false'
+    )
+
+
+@pytest.mark.parametrize(
+    "configuration",
+    [
+        {"name": "example-rule", "state": "ENABLED"},
+        {"name": "example-rule", "state": "ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS"},
+        {"name": "example-rule"},
+    ],
+)
+def test_events_rule_omits_is_enabled_unless_state_is_disabled(
+    configuration: dict[str, Any],
+) -> None:
+    assert _resource_body(_render_events_rule(configuration)) == '  name = "example-rule"'
+
+
+@pytest.mark.parametrize("empty", ["", "  ", None])
+def test_events_rule_omits_empty_fields(empty: str | None) -> None:
+    rendered = _render_events_rule(
+        {
+            "name": "example-rule",
+            "scheduleExpression": empty,
+            "eventPattern": empty,
+            "description": empty,
+        }
+    )
+    assert _resource_body(rendered) == '  name = "example-rule"'
+
+
+@pytest.mark.parametrize(
+    ("event_pattern", "expected_line"),
+    [
+        # Spacing and key order are kept as recorded; the JSON is never parsed or re-encoded.
+        (
+            '{ "source": ["aws.ec2"],  "detail": { "state": ["running", "stopped"] } }',
+            r'  event_pattern = "{ \"source\": [\"aws.ec2\"],'
+            r'  \"detail\": { \"state\": [\"running\", \"stopped\"] } }"',
+        ),
+        # Embedded newlines are kept as recorded.
+        (
+            '{\n  "source": ["aws.ec2"]\n}',
+            r'  event_pattern = "{\n  \"source\": [\"aws.ec2\"]\n}"',
+        ),
+        # Only surrounding whitespace is trimmed, as for every other field.
+        (
+            '\n  {"source":["aws.ec2"]}  ',
+            r'  event_pattern = "{\"source\":[\"aws.ec2\"]}"',
+        ),
+    ],
+)
+def test_events_rule_emits_event_pattern_unchanged(
+    event_pattern: str,
+    expected_line: str,
+) -> None:
+    assert _resource_body(_render_events_rule({"name": "r", "eventPattern": event_pattern})) == (
+        f'  name          = "r"\n{expected_line}'
+    )
+
+
+@pytest.mark.parametrize(
+    ("configuration", "item_fields", "expected_name"),
+    [
+        ({"name": "example-rule"}, {"resourceName": "other-name"}, "example-rule"),
+        ({}, {"resourceName": "example-rule"}, "example-rule"),
+        ({}, {"resourceId": "rule-id"}, "rule-id"),
+    ],
+)
+def test_events_rule_imports_by_recorded_name(
+    configuration: dict[str, Any],
+    item_fields: dict[str, Any],
+    expected_name: str,
+) -> None:
+    rendered = _render_events_rule(configuration, **item_fields)
+    assert f'  id = "{expected_name}"' in rendered
+    assert f'  name = "{expected_name}"' in rendered
 
 
 def test_duplicate_sanitized_names_get_stable_collision_suffixes() -> None:
@@ -191,6 +315,7 @@ def test_unsupported_types_are_never_rendered_to_tf(
 
     tf_names = sorted(p.name for p in result.written_tf_files)
     assert tf_names == [
+        "aws_cloudwatch_event_rule.tf",
         "aws_dynamodb_table.tf",
         "aws_eks_cluster.tf",
         "aws_iam_role.tf",
@@ -200,7 +325,7 @@ def test_unsupported_types_are_never_rendered_to_tf(
         "aws_subnet.tf",
         "aws_vpc.tf",
     ]
-    assert result.supported_count == 9
+    assert result.supported_count == 10
     assert result.unsupported_count == 3
     assert result.unsupported_types == (
         "AWS::Lambda::Function",
@@ -212,6 +337,17 @@ def test_unsupported_types_are_never_rendered_to_tf(
     assert "example-analytics-db" not in all_tf_text
     assert "example-billing-sync" not in all_tf_text
     assert "example-dead-letter-queue" not in all_tf_text
+
+
+def test_fixture_events_rule_renders_expected_hcl(
+    fixture_discovery_path: Path,
+    tmp_path: Path,
+) -> None:
+    doc = load_discovery(fixture_discovery_path)
+    generate_imports(doc, tmp_path)
+
+    expected_tf = fixture_discovery_path.parent / "aws_events_rule.expected.tf"
+    assert (tmp_path / "aws_cloudwatch_event_rule.tf").read_bytes() == expected_tf.read_bytes()
 
 
 def test_only_unsupported_types_writes_zero_tf_files_and_report(tmp_path: Path) -> None:

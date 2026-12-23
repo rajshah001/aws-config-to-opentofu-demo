@@ -20,11 +20,12 @@ EXPECTED_MAPPINGS = [
     ("AWS::IAM::Role", "aws_iam_role", "name"),
     ("AWS::DynamoDB::Table", "aws_dynamodb_table", "name"),
     ("AWS::EKS::Cluster", "aws_eks_cluster", "name"),
+    ("AWS::Events::Rule", "aws_cloudwatch_event_rule", "name"),
 ]
 
 
-def test_allowlist_contains_exact_eight_supported_types() -> None:
-    assert len(ALLOWLIST) == 8
+def test_allowlist_contains_exact_nine_supported_types() -> None:
+    assert len(ALLOWLIST) == 9
     assert set(ALLOWLIST.keys()) == {row[0] for row in EXPECTED_MAPPINGS}
 
 
@@ -56,6 +57,18 @@ def test_allowlist_mapping_entry(
 )
 def test_lookup_spec_returns_none_for_unsupported_types(unsupported_type: str) -> None:
     assert lookup_spec(unsupported_type) is None
+
+
+def test_events_rule_maps_identity_fields_and_imports_by_name() -> None:
+    spec = lookup_spec("AWS::Events::Rule")
+    assert spec is not None
+    assert spec.import_id_sources == ("configuration.name", "resourceName", "resourceId")
+    assert spec.identity_fields == (
+        ("name", ("configuration.name", "resourceName", "resourceId")),
+        ("schedule_expression", ("configuration.scheduleExpression",)),
+        ("event_pattern", ("configuration.eventPattern",)),
+        ("description", ("configuration.description",)),
+    )
 
 
 def test_allowlist_is_immutable() -> None:
