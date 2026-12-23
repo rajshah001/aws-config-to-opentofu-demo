@@ -96,6 +96,18 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         import_id_sources=("resourceName", "configuration.name", "resourceId"),
         identity_fields=(("name", ("resourceName", "configuration.name", "resourceId")),),
     ),
+    # No retention_in_days: Config reports retentionInDays as an integer, and only
+    # string-valued configuration properties are rendered.
+    ResourceSpec(
+        config_type="AWS::Logs::LogGroup",
+        tf_resource="aws_cloudwatch_log_group",
+        id_attribute="name",
+        import_id_sources=("resourceId",),
+        identity_fields=(
+            ("name", ("configuration.logGroupName",)),
+            ("kms_key_id", ("configuration.kmsKeyId",)),
+        ),
+    ),
 )
 
 ALLOWLIST: Mapping[str, ResourceSpec] = MappingProxyType(
