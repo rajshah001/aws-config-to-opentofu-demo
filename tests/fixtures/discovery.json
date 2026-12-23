@@ -8,6 +8,7 @@
     "AWS::EC2::Subnet",
     "AWS::EC2::VPC",
     "AWS::EKS::Cluster",
+    "AWS::Events::Rule",
     "AWS::IAM::Role",
     "AWS::Lambda::Function",
     "AWS::RDS::DBInstance",
@@ -131,6 +132,23 @@
         "tags": {
           "team": "platform"
         }
+      }
+    },
+    {
+      "resourceType": "AWS::Events::Rule",
+      "resourceId": "example-ops-automation",
+      "resourceName": "example-ops-automation",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {
+        "name": "example-ops-automation",
+        "scheduleExpression": "cron(0 3 * * ? *)",
+        "eventPattern": "{\"source\":[\"aws.ec2\"],\"detail-type\":[\"EC2 Instance State-change Notification\"]}",
+        "state": "DISABLED",
+        "description": "Nightly maintenance and EC2 state changes; paused during rollout",
+        "tags": [
+          {"key": "team", "value": "platform"}
+        ]
       }
     },
     {

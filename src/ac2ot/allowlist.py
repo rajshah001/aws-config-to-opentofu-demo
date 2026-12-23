@@ -19,6 +19,9 @@ class ResourceSpec:
             OpenTofu ``import { id = ... }`` value.
         identity_fields: Ordered ``(hcl_attribute, candidate_paths)`` pairs
             emitted inside the skeleton ``resource`` block.
+        literal_fields: Ordered ``(hcl_attribute, path, match_value, literal)``
+            rules; ``hcl_attribute = literal`` is emitted unquoted only when
+            ``path`` resolves to ``match_value``.
     """
 
     config_type: str
@@ -26,6 +29,7 @@ class ResourceSpec:
     id_attribute: str
     import_id_sources: tuple[str, ...]
     identity_fields: tuple[tuple[str, tuple[str, ...]], ...]
+    literal_fields: tuple[tuple[str, str, str, str], ...] = ()
 
 
 _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
@@ -96,6 +100,20 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         import_id_sources=("resourceName", "configuration.name", "resourceId"),
         identity_fields=(("name", ("resourceName", "configuration.name", "resourceId")),),
     ),
+    ResourceSpec(
+        config_type="AWS::Events::Rule",
+        tf_resource="aws_cloudwatch_event_rule",
+        id_attribute="name",
+        import_id_sources=("configuration.name", "resourceName", "resourceId"),
+        identity_fields=(
+            ("name", ("configuration.name", "resourceName", "resourceId")),
+            ("schedule_expression", ("configuration.scheduleExpression",)),
+            ("event_pattern", ("configuration.eventPattern",)),
+            ("description", ("configuration.description",)),
+        ),
+        # Rules default to enabled, so only a DISABLED state needs an explicit literal.
+        literal_fields=(("is_enabled", "configuration.state", "DISABLED", "false"),),
+    ),
 )
 
 ALLOWLIST: Mapping[str, ResourceSpec] = MappingProxyType(
@@ -116,6 +134,9 @@ def _collect_safe_config_keys() -> frozenset[str]:
             for path in candidate_paths:
                 if path.startswith(prefix):
                     keys.add(path.removeprefix(prefix))
+        for _, path, _, _ in spec.literal_fields:
+            if path.startswith(prefix):
+                keys.add(path.removeprefix(prefix))
     return frozenset(keys)
 
 
