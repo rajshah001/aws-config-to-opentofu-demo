@@ -370,6 +370,72 @@ def test_missing_tags_preserved_when_no_tag_filter_given() -> None:
     assert doc.resources[0].tag_count == 0
 
 
+def test_discover_retains_typed_db_cluster_fields_and_strips_secrets(tmp_path: Path) -> None:
+    raw_client, stubber = _make_stubbed_config_client()
+    cluster_key = {"resourceType": "AWS::RDS::DBCluster", "resourceId": "example-aurora-core"}
+    stubber.add_response(
+        "list_discovered_resources",
+        {"resourceIdentifiers": [cluster_key]},
+        {"resourceType": "AWS::RDS::DBCluster", "limit": 100},
+    )
+    stubber.add_response(
+        "batch_get_resource_config",
+        {
+            "baseConfigurationItems": [
+                {
+                    **cluster_key,
+                    "resourceName": "example-aurora-core",
+                    "awsRegion": "us-east-1",
+                    # AWS Config delivers `configuration` as a JSON string with lowercase keys.
+                    "configuration": json.dumps(
+                        {
+                            "dbclusterIdentifier": "example-aurora-core",
+                            "engine": "aurora-postgresql",
+                            "publiclyAccessible": False,
+                            "backupRetentionPeriod": 7,
+                            "vpcSecurityGroups": [
+                                {"vpcSecurityGroupId": "sg-0001", "status": "active"},
+                                {"vpcSecurityGroupId": "sg-0002", "status": "removing"},
+                            ],
+                            "pendingModifiedValues": {
+                                "masterUserPassword": "canary-dbcluster-password"
+                            },
+                            "readReplicaIdentifiers": ["canary-dbcluster-read-replica"],
+                            "tags": [
+                                {"key": "team", "value": "platform"},
+                                {"key": "owner", "value": "canary-dbcluster-tag"},
+                            ],
+                        }
+                    ),
+                }
+            ]
+        },
+        {"resourceKeys": [cluster_key]},
+    )
+
+    with stubber:
+        doc = ConfigDiscoveryClient(client=raw_client).discover(
+            resource_types=["AWS::RDS::DBCluster"],
+            tag_filters={"team": "platform"},
+        )
+        stubber.assert_no_pending_responses()
+
+    (resource,) = doc.resources
+    assert resource.has_tags is True
+    assert resource.tag_count == 2
+    assert resource.configuration == {
+        "dbclusterIdentifier": "example-aurora-core",
+        "engine": "aurora-postgresql",
+        "publiclyAccessible": False,
+        "backupRetentionPeriod": 7,
+        "vpcSecurityGroups[].vpcSecurityGroupId": ("sg-0001", "sg-0002"),
+    }
+
+    out_file = tmp_path / "discovery.json"
+    dump_discovery(doc, out_file)
+    assert "canary-dbcluster" not in out_file.read_text(encoding="utf-8")
+
+
 def test_empty_discovery_skips_batch_get_and_defaults_to_allowlist() -> None:
     raw_client, stubber = _make_stubbed_config_client("us-west-2")
 

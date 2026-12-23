@@ -20,11 +20,12 @@ EXPECTED_MAPPINGS = [
     ("AWS::IAM::Role", "aws_iam_role", "name"),
     ("AWS::DynamoDB::Table", "aws_dynamodb_table", "name"),
     ("AWS::EKS::Cluster", "aws_eks_cluster", "name"),
+    ("AWS::RDS::DBCluster", "aws_rds_cluster", "cluster_identifier"),
 ]
 
 
-def test_allowlist_contains_exact_eight_supported_types() -> None:
-    assert len(ALLOWLIST) == 8
+def test_allowlist_contains_exact_nine_supported_types() -> None:
+    assert len(ALLOWLIST) == 9
     assert set(ALLOWLIST.keys()) == {row[0] for row in EXPECTED_MAPPINGS}
 
 
@@ -56,6 +57,41 @@ def test_allowlist_mapping_entry(
 )
 def test_lookup_spec_returns_none_for_unsupported_types(unsupported_type: str) -> None:
     assert lookup_spec(unsupported_type) is None
+
+
+def test_rds_dbcluster_maps_only_non_sensitive_cluster_fields() -> None:
+    spec = lookup_spec("AWS::RDS::DBCluster")
+    assert spec is not None
+    # AWS Config records the cluster identifier as ``configuration.dbclusterIdentifier``.
+    assert spec.import_id_sources == (
+        "configuration.dbclusterIdentifier",
+        "resourceName",
+        "resourceId",
+    )
+    assert spec.identity_fields == (
+        ("engine", ("configuration.engine",)),
+        ("engine_version", ("configuration.engineVersion",)),
+        ("master_username", ("configuration.masterUsername",)),
+        ("db_subnet_group_name", ("configuration.dbsubnetGroup",)),
+        ("vpc_security_group_ids", ("configuration.vpcSecurityGroups[].vpcSecurityGroupId",)),
+        ("storage_encrypted", ("configuration.storageEncrypted",)),
+        ("kms_key_id", ("configuration.kmsKeyId",)),
+        ("backup_retention_period", ("configuration.backupRetentionPeriod",)),
+        ("deletion_protection", ("configuration.deletionProtection",)),
+        ("publicly_accessible", ("configuration.publiclyAccessible",)),
+    )
+
+    # These AWS Config fields hold a master password or replica topology for any resource type.
+    sensitive_config_keys = (
+        "masterUserPassword",
+        "readReplicaIdentifiers",
+        "replicationSourceIdentifier",
+    )
+    assert not any(
+        sensitive in retained_key
+        for retained_key in SAFE_CONFIG_KEYS
+        for sensitive in sensitive_config_keys
+    )
 
 
 def test_allowlist_is_immutable() -> None:
