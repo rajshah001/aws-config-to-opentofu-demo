@@ -12,7 +12,8 @@
     "AWS::Lambda::Function",
     "AWS::RDS::DBInstance",
     "AWS::S3::Bucket",
-    "AWS::SQS::Queue"
+    "AWS::SQS::Queue",
+    "AWS::SecretsManager::Secret"
   ],
   "tagFilterCount": 1,
   "resources": [
@@ -160,6 +161,20 @@
       "awsRegion": "us-east-1",
       "availabilityZone": null,
       "configuration": {}
+    },
+    {
+      "resourceType": "AWS::SecretsManager::Secret",
+      "resourceId": "arn:aws:secretsmanager:us-east-1:123456789012:secret:example-db-password-AbCdEf",
+      "resourceName": "example-db-password",
+      "awsRegion": "us-east-1",
+      "availabilityZone": null,
+      "configuration": {
+        "name": "example-db-password",
+        "description": "Database password for the example orders ledger",
+        "tags": [
+          {"key": "team", "value": "platform"}
+        ]
+      }
     }
   ]
 }

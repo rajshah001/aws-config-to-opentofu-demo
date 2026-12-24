@@ -8,6 +8,7 @@ from ac2ot.allowlist import (
     ALLOWLIST,
     SAFE_CONFIG_KEYS,
     SUPPORTED_CONFIG_TYPES,
+    ResourceSpec,
     lookup_spec,
 )
 
@@ -20,12 +21,28 @@ EXPECTED_MAPPINGS = [
     ("AWS::IAM::Role", "aws_iam_role", "name"),
     ("AWS::DynamoDB::Table", "aws_dynamodb_table", "name"),
     ("AWS::EKS::Cluster", "aws_eks_cluster", "name"),
+    ("AWS::SecretsManager::Secret", "aws_secretsmanager_secret", "id"),
 ]
 
 
-def test_allowlist_contains_exact_eight_supported_types() -> None:
-    assert len(ALLOWLIST) == 8
+def test_allowlist_contains_exact_nine_supported_types() -> None:
+    assert len(ALLOWLIST) == 9
     assert set(ALLOWLIST.keys()) == {row[0] for row in EXPECTED_MAPPINGS}
+
+
+def test_lookup_spec_returns_secrets_manager_secret_spec() -> None:
+    spec = lookup_spec("AWS::SecretsManager::Secret")
+    assert spec is ALLOWLIST["AWS::SecretsManager::Secret"]
+    assert spec == ResourceSpec(
+        config_type="AWS::SecretsManager::Secret",
+        tf_resource="aws_secretsmanager_secret",
+        id_attribute="id",
+        import_id_sources=("resourceId",),
+        identity_fields=(
+            ("name", ("configuration.name",)),
+            ("description", ("configuration.description",)),
+        ),
+    )
 
 
 @pytest.mark.parametrize(("config_type", "tf_resource", "id_attribute"), EXPECTED_MAPPINGS)
@@ -73,3 +90,8 @@ def test_safe_config_keys_never_include_raw_tags() -> None:
     assert "cidrBlock" in SAFE_CONFIG_KEYS
     assert "vpcId" in SAFE_CONFIG_KEYS
     assert "roleName" in SAFE_CONFIG_KEYS
+
+
+def test_safe_config_keys_retain_secret_metadata_but_never_secret_values() -> None:
+    assert {"name", "description"} <= SAFE_CONFIG_KEYS
+    assert SAFE_CONFIG_KEYS.isdisjoint({"secretString", "secretBinary", "secret_string"})

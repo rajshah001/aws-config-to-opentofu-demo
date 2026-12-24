@@ -96,6 +96,16 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         import_id_sources=("resourceName", "configuration.name", "resourceId"),
         identity_fields=(("name", ("resourceName", "configuration.name", "resourceId")),),
     ),
+    ResourceSpec(
+        config_type="AWS::SecretsManager::Secret",
+        tf_resource="aws_secretsmanager_secret",
+        id_attribute="id",
+        import_id_sources=("resourceId",),
+        identity_fields=(
+            ("name", ("configuration.name",)),
+            ("description", ("configuration.description",)),
+        ),
+    ),
 )
 
 ALLOWLIST: Mapping[str, ResourceSpec] = MappingProxyType(
