@@ -11,6 +11,9 @@ from types import MappingProxyType
 class ResourceSpec:
     """Allowlist mapping entry from an AWS Config resource type to OpenTofu.
 
+    ``configuration.<list>[*].<field>`` field paths flatten to the first
+    non-empty ``field`` across the list entries.
+
     Attributes:
         config_type: AWS Config resource type (e.g. ``AWS::S3::Bucket``).
         tf_resource: OpenTofu AWS provider resource type (e.g. ``aws_s3_bucket``).
@@ -81,6 +84,17 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         id_attribute="name",
         import_id_sources=("resourceName", "configuration.roleName", "resourceId"),
         identity_fields=(("name", ("resourceName", "configuration.roleName", "resourceId")),),
+    ),
+    ResourceSpec(
+        config_type="AWS::IAM::InstanceProfile",
+        tf_resource="aws_iam_instance_profile",
+        id_attribute="name",
+        import_id_sources=("resourceName", "configuration.instanceProfileName", "resourceId"),
+        identity_fields=(
+            ("name", ("resourceName", "configuration.instanceProfileName", "resourceId")),
+            ("path", ("configuration.path",)),
+            ("role", ("configuration.roles[*].roleName",)),
+        ),
     ),
     ResourceSpec(
         config_type="AWS::DynamoDB::Table",
