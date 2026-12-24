@@ -18,13 +18,14 @@ EXPECTED_MAPPINGS = [
     ("AWS::EC2::Subnet", "aws_subnet", "id"),
     ("AWS::S3::Bucket", "aws_s3_bucket", "bucket"),
     ("AWS::IAM::Role", "aws_iam_role", "name"),
+    ("AWS::IAM::InstanceProfile", "aws_iam_instance_profile", "name"),
     ("AWS::DynamoDB::Table", "aws_dynamodb_table", "name"),
     ("AWS::EKS::Cluster", "aws_eks_cluster", "name"),
 ]
 
 
-def test_allowlist_contains_exact_eight_supported_types() -> None:
-    assert len(ALLOWLIST) == 8
+def test_allowlist_contains_exact_nine_supported_types() -> None:
+    assert len(ALLOWLIST) == 9
     assert set(ALLOWLIST.keys()) == {row[0] for row in EXPECTED_MAPPINGS}
 
 
@@ -73,3 +74,8 @@ def test_safe_config_keys_never_include_raw_tags() -> None:
     assert "cidrBlock" in SAFE_CONFIG_KEYS
     assert "vpcId" in SAFE_CONFIG_KEYS
     assert "roleName" in SAFE_CONFIG_KEYS
+
+
+def test_safe_config_keys_drop_unsafe_instance_profile_keys() -> None:
+    assert {"instanceProfileName", "path", "roles[*].roleName"} <= SAFE_CONFIG_KEYS
+    assert not {"arn", "instanceProfileId", "createDate", "changedAt", "roles"} & SAFE_CONFIG_KEYS

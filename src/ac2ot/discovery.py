@@ -179,6 +179,29 @@ def _clean_optional_str(value: Any) -> str | None:
     return None
 
 
+def _config_scalar(config: Mapping[str, Any], key: str) -> str | None:
+    """Resolve a retained configuration ``key`` to a cleaned scalar string.
+
+    A ``list[*].field`` key flattens ``list`` to the first non-empty ``field``
+    found on one of its entries.
+    """
+    direct = _clean_optional_str(config.get(key))
+    if direct is not None:
+        return direct
+    list_key, wildcard, field = key.partition("[*].")
+    if not wildcard:
+        return None
+    entries = config.get(list_key)
+    if not isinstance(entries, list):
+        return None
+    for entry in entries:
+        if isinstance(entry, Mapping):
+            value = _clean_optional_str(entry.get(field))
+            if value is not None:
+                return value
+    return None
+
+
 def normalize_config_item(
     raw_item: Mapping[str, Any],
 ) -> tuple[DiscoveredResource, dict[str, str]]:
@@ -215,7 +238,7 @@ def normalize_config_item(
     config_obj = _parse_json_maybe(raw_item.get("configuration"))
     if isinstance(config_obj, Mapping):
         for key in sorted(SAFE_CONFIG_KEYS):
-            val = _clean_optional_str(config_obj.get(key))
+            val = _config_scalar(config_obj, key)
             if val is not None:
                 safe_config[key] = val
 
