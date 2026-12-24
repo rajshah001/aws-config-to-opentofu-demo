@@ -14,8 +14,8 @@ def test_report_counts_and_unsupported_types_from_fixture(
     doc = load_discovery(fixture_discovery_path)
     summary = summarize_discovery(doc)
 
-    assert summary.total_resources == 12
-    assert summary.supported_resources == 9
+    assert summary.total_resources == 13
+    assert summary.supported_resources == 10
     assert summary.unsupported_resources == 3
     assert summary.missing_tags_count == 4
     assert summary.unsupported_by_type == (
@@ -25,10 +25,14 @@ def test_report_counts_and_unsupported_types_from_fixture(
     )
 
     markdown = render_report(doc)
-    assert "| Total discovered resources | 12 |" in markdown
-    assert "| Supported resources (rendered) | 9 |" in markdown
+    assert "| Total discovered resources | 13 |" in markdown
+    assert "| Supported resources (rendered) | 10 |" in markdown
     assert "| Unsupported resources (not rendered) | 3 |" in markdown
     assert "| Resources missing tags | 4 |" in markdown
+    assert (
+        "| `AWS::SecretsManager::Secret` | `aws_secretsmanager_secret` | `id` "
+        "| `aws_secretsmanager_secret.tf` | 1 |"
+    ) in markdown
     assert "| `AWS::RDS::DBInstance` | 1 |" in markdown
     assert "| `AWS::Lambda::Function` | 1 |" in markdown
     assert "| `AWS::SQS::Queue` | 1 |" in markdown
