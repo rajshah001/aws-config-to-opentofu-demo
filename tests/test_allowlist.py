@@ -20,11 +20,13 @@ EXPECTED_MAPPINGS = [
     ("AWS::IAM::Role", "aws_iam_role", "name"),
     ("AWS::DynamoDB::Table", "aws_dynamodb_table", "name"),
     ("AWS::EKS::Cluster", "aws_eks_cluster", "name"),
+    ("AWS::ElasticLoadBalancingV2::TargetGroup", "aws_lb_target_group", "id"),
+    ("AWS::ElasticLoadBalancingV2::Listener", "aws_lb_listener", "id"),
 ]
 
 
-def test_allowlist_contains_exact_eight_supported_types() -> None:
-    assert len(ALLOWLIST) == 8
+def test_allowlist_contains_exact_ten_supported_types() -> None:
+    assert len(ALLOWLIST) == 10
     assert set(ALLOWLIST.keys()) == {row[0] for row in EXPECTED_MAPPINGS}
 
 

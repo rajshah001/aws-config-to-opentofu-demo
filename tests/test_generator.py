@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -9,13 +10,30 @@ from pathlib import Path
 import pytest
 
 from ac2ot.allowlist import ALLOWLIST
-from ac2ot.discovery import DiscoveredResource, DiscoveryDocument, load_discovery
+from ac2ot.discovery import (
+    DiscoveredResource,
+    DiscoveryDocument,
+    load_discovery,
+    normalize_config_item,
+)
 from ac2ot.generator import (
     assign_hcl_labels,
     generate_imports,
     hcl_quote,
     render_tf_file,
     sanitize_hcl_name,
+)
+
+ELBV2_TG_ARN = (
+    "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/app-web-tg/0a1b2c3d4e5f00001"
+)
+ELBV2_LB_ARN = (
+    "arn:aws:elasticloadbalancing:us-east-1:123456789012"
+    ":loadbalancer/app/app-web-alb/0a1b2c3d4e5f00002"
+)
+ELBV2_LISTENER_ARN = (
+    "arn:aws:elasticloadbalancing:us-east-1:123456789012"
+    ":listener/app/app-web-alb/0a1b2c3d4e5f00002/0a1b2c3d4e5f00003"
 )
 
 
@@ -132,6 +150,28 @@ def test_hcl_quote_escapes_special_sequences() -> None:
             ),
             "core-eks",
             '  name = "core-eks"',
+        ),
+        (
+            "AWS::ElasticLoadBalancingV2::TargetGroup",
+            DiscoveredResource(
+                resource_type="AWS::ElasticLoadBalancingV2::TargetGroup",
+                resource_id=ELBV2_TG_ARN,
+                resource_name="app-web-tg",
+                configuration={"protocol": "HTTPS", "targetType": "ip", "vpcId": "vpc-0001"},
+            ),
+            ELBV2_TG_ARN,
+            '  name        = "app-web-tg"\n  protocol    = "HTTPS"\n'
+            '  target_type = "ip"\n  vpc_id      = "vpc-0001"',
+        ),
+        (
+            "AWS::ElasticLoadBalancingV2::Listener",
+            DiscoveredResource(
+                resource_type="AWS::ElasticLoadBalancingV2::Listener",
+                resource_id=ELBV2_LISTENER_ARN,
+                configuration={"loadBalancerArn": ELBV2_LB_ARN, "protocol": "HTTPS"},
+            ),
+            ELBV2_LISTENER_ARN,
+            f'  load_balancer_arn = "{ELBV2_LB_ARN}"\n  protocol          = "HTTPS"',
         ),
     ],
 )
@@ -313,3 +353,109 @@ def test_generated_hcl_passes_tofu_fmt_check(
         check=False,
     )
     assert proc.returncode == 0, f"tofu fmt check failed:\n{proc.stdout}\n{proc.stderr}"
+
+
+ELBV2_RAW_CONFIG_ITEMS = {
+    "AWS::ElasticLoadBalancingV2::TargetGroup": {
+        "resourceType": "AWS::ElasticLoadBalancingV2::TargetGroup",
+        "resourceId": ELBV2_TG_ARN,
+        "resourceName": "app-web-tg",
+        "awsRegion": "us-east-1",
+        "configuration": json.dumps(
+            {
+                "targetGroupName": "app-web-tg",
+                "protocol": "HTTPS",
+                "port": 443,
+                "targetType": "ip",
+                "vpcId": "vpc-0a1b2c3d4e5f00001",
+                "healthCheckPath": "canary-unmapped-health-check-path",
+                "targetGroupAttributes": [
+                    {"key": "stickiness.enabled", "value": "canary-unmapped-attribute-value"}
+                ],
+                "tags": [{"key": "team", "value": "canary-raw-tag-value-elbv2"}],
+            }
+        ),
+    },
+    "AWS::ElasticLoadBalancingV2::Listener": {
+        "resourceType": "AWS::ElasticLoadBalancingV2::Listener",
+        "resourceId": ELBV2_LISTENER_ARN,
+        "resourceName": "app/app-web-alb/0a1b2c3d4e5f00002/0a1b2c3d4e5f00003",
+        "awsRegion": "us-east-1",
+        "configuration": json.dumps(
+            {
+                "listenerArn": ELBV2_LISTENER_ARN,
+                "loadBalancerArn": ELBV2_LB_ARN,
+                "port": 443,
+                "protocol": "HTTPS",
+                "sslPolicy": "canary-unmapped-ssl-policy",
+                "certificates": [
+                    {
+                        "certificateArn": (
+                            "arn:aws:acm:us-east-1:123456789012:certificate/0a1b2c3d4e5f00004"
+                        ),
+                        "isDefault": True,
+                    }
+                ],
+                "defaultActions": [{"type": "forward", "targetGroupArn": ELBV2_TG_ARN}],
+                "tags": [{"key": "team", "value": "canary-raw-tag-value-elbv2"}],
+            }
+        ),
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("config_type", "tf_resource", "label", "expected_body"),
+    [
+        (
+            "AWS::ElasticLoadBalancingV2::TargetGroup",
+            "aws_lb_target_group",
+            "app_web_tg",
+            '  name        = "app-web-tg"\n'
+            '  protocol    = "HTTPS"\n'
+            '  target_type = "ip"\n'
+            '  vpc_id      = "vpc-0a1b2c3d4e5f00001"\n',
+        ),
+        (
+            "AWS::ElasticLoadBalancingV2::Listener",
+            "aws_lb_listener",
+            "app_app_web_alb_0a1b2c3d4e5f00002_0a1b2c3d4e5f00003",
+            f'  load_balancer_arn = "{ELBV2_LB_ARN}"\n  protocol          = "HTTPS"\n',
+        ),
+    ],
+)
+def test_elbv2_types_import_by_arn_and_skip_unmapped_attributes(
+    config_type: str,
+    tf_resource: str,
+    label: str,
+    expected_body: str,
+    tmp_path: Path,
+) -> None:
+    raw_item = ELBV2_RAW_CONFIG_ITEMS[config_type]
+    import_id = raw_item["resourceId"]
+    resource, _ = normalize_config_item(raw_item)
+
+    result = generate_imports(DiscoveryDocument(resources=(resource,)), tmp_path)
+
+    (tf_path,) = result.written_tf_files
+    assert tf_path.name == f"{tf_resource}.tf"
+    assert result.supported_count == 1
+    rendered = tf_path.read_text(encoding="utf-8")
+    assert rendered == (
+        "# Generated by ac2ot from AWS Config discovery.\n"
+        f"# AWS Config type: {config_type} -> {tf_resource}\n"
+        "\n"
+        "import {\n"
+        f"  to = {tf_resource}.{label}\n"
+        f'  id = "{import_id}"\n'
+        "}\n"
+        "\n"
+        f'resource "{tf_resource}" "{label}" {{\n'
+        f"{expected_body}}}\n"
+    )
+
+    report = result.report_path.read_text(encoding="utf-8")
+    assert f"| `{config_type}` | `{tf_resource}` | `id` | `{tf_resource}.tf` | 1 |" in report
+    for text in (rendered, report):
+        assert "canary-unmapped" not in text
+        assert "canary-raw-tag-value-elbv2" not in text
