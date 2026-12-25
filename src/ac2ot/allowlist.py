@@ -96,6 +96,28 @@ _ALLOWLIST_ENTRIES: tuple[ResourceSpec, ...] = (
         import_id_sources=("resourceName", "configuration.name", "resourceId"),
         identity_fields=(("name", ("resourceName", "configuration.name", "resourceId")),),
     ),
+    ResourceSpec(
+        config_type="AWS::ElasticLoadBalancingV2::TargetGroup",
+        tf_resource="aws_lb_target_group",
+        id_attribute="id",
+        import_id_sources=("resourceId",),
+        identity_fields=(
+            ("name", ("resourceName", "configuration.targetGroupName")),
+            ("protocol", ("configuration.protocol",)),
+            ("target_type", ("configuration.targetType",)),
+            ("vpc_id", ("configuration.vpcId",)),
+        ),
+    ),
+    ResourceSpec(
+        config_type="AWS::ElasticLoadBalancingV2::Listener",
+        tf_resource="aws_lb_listener",
+        id_attribute="id",
+        import_id_sources=("resourceId",),
+        identity_fields=(
+            ("load_balancer_arn", ("configuration.loadBalancerArn",)),
+            ("protocol", ("configuration.protocol",)),
+        ),
+    ),
 )
 
 ALLOWLIST: Mapping[str, ResourceSpec] = MappingProxyType(
